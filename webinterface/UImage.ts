@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeImage } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -189,7 +189,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
 
 
   launchWorker(script, message, resolve) {
-    const worker = new Worker(script);
+    const worker = createWorker(this, script);
     if (worker) {
       worker.postMessage(message);
 
@@ -289,7 +289,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
         wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
         dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
       }
-      const scriptDirectory = this.getAttribute("script-directory") ? this.getAttribute("script-directory") : "";
+      const scriptDirectory = accessorDirectories(this);
 
 
       if (this.getAttribute("using")) {
@@ -352,9 +352,24 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
   }
 
 
+  /* True once the browser turned out to decode the source itself: no wasm was
+   * fetched, src is shown as is. */
+  native = false;
+
   connectedCallback() {
     this.benchmode = this.getAttribute("bench") != null;
-    this._decodingPromise = this.universal_decode();
+    this._decodingPromise = this.nativeOrUniversal();
+  }
+
+  /* registry="..." without "force": the browser is given the first try, and
+   * the solver and filters are only fetched from the registry if it fails. */
+  private async nativeOrUniversal(): Promise<string> {
+    if (preferNative(this) && await nativeImage(this)) {
+      this.native = true;
+      this.dispatchEvent(new CustomEvent('native'));
+      return this.src;
+    }
+    return this.universal_decode();
   }
 
   disconnectedCallback() {
@@ -416,7 +431,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
     }
   }
 
-  static get observedAttributes() { return ['src', 'using', 'with', 'print', 'printerr', 'out', 'use-cache', 'progress', 'script-directory', 'use-worker', "debug", "js"]; }
+  static get observedAttributes() { return ['src', 'registry', 'force', 'using', 'with', 'print', 'printerr', 'out', 'use-cache', 'progress', 'script-directory', 'use-worker', "debug", "js"]; }
 }
 
 if (!customElements.get('universal-img_' + version)) {

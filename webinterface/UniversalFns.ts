@@ -3,15 +3,113 @@ import urlExist from 'url-exist';
 async function test_url(directories, url){
     const filter_directories = directories.filter(x => x !="");
 
+    /* Each directory in turn: the first one holding the file wins. This
+     * returned after the first directory, so a list separated by ";" never
+     * reached its second entry - which is where the registry goes when a tag
+     * names both a script-directory and a registry. */
     for (const directory of filter_directories){
-        if(await urlExist(directory+url)){
-            return directory+url;
+        /* A relative directory ("./", "../accessors/") is taken relative to
+         * the page: urlExist only accepts absolute URLs, so it used to reject
+         * every relative script-directory outright. */
+        let candidate = directory + url;
+        try {
+            candidate = new URL(candidate, document.baseURI).href;
+        } catch (e) { }
+        if(await urlExist(candidate)){
+            return candidate;
         }
-
-        return "";
     }
 
-    return url;
+    return filter_directories.length > 0 ? "" : url;
+}
+
+/* registry="https://registry.bevara.ddns.net" : where the tag fetches its
+ * solver ("using") and its filters ("with") when the page does not host them.
+ * The registry publishes them under /accessors/ with
+ * Access-Control-Allow-Origin: *, so any page can load them. */
+function registryAccessors(registry: string): string {
+    const base = registry.trim().replace(/\/+$/, "");
+    return /\/accessors$/.test(base) ? base + "/" : base + "/accessors/";
+}
+
+/* The directories the accessors of a tag are looked up in, in order:
+ * script-directory first, so a page can keep a local copy of some of them,
+ * then the registry. */
+function accessorDirectories(el: Element): string {
+    const directories = [];
+    const scriptDirectory = el.getAttribute("script-directory");
+    if (scriptDirectory) directories.push(scriptDirectory);
+    const registry = el.getAttribute("registry");
+    if (registry) directories.push(registryAccessors(registry));
+    return directories.join(";");
+}
+
+/* A Worker must run a script of the page's own origin: new Worker() on the
+ * registry's URL throws a SecurityError. Such a script is started from a
+ * one-line worker of the page's origin that imports it - importScripts accepts
+ * any origin. The solver finds nothing relative to its own location (loader.js
+ * hands it the absolute wasmBinaryFile, and the filters come as absolute
+ * dynamicLibraries), so it runs the same from there. */
+function createWorker(self, script: string): Worker {
+    let url: URL = null;
+    try {
+        url = new URL(script, document.baseURI);
+    } catch (e) {
+        return new Worker(script);
+    }
+    if (url.protocol === "blob:" || url.protocol === "data:" || url.origin === window.location.origin) {
+        return new Worker(script);
+    }
+    const boot = URL.createObjectURL(new Blob(["importScripts(" + JSON.stringify(url.href) + ");"], { type: "text/javascript" }));
+    if (self && Array.isArray(self.urlToRevoke)) self.urlToRevoke.push(boot);
+    return new Worker(boot);
+}
+
+/* With a registry, the wasm is only downloaded when the browser cannot decode
+ * the source itself; "force" decodes it with the wasm all the same. A tag
+ * without a registry keeps decoding with the wasm it names, as it always has
+ * (the tests and the benchmarks rely on it). */
+function preferNative(el: Element): boolean {
+    return el.hasAttribute("registry") && !el.hasAttribute("force");
+}
+
+/* Whether the browser decodes the image of an <img> on its own: it has been
+ * fetching and decoding it since src was set, so this only waits for the
+ * outcome. */
+async function nativeImage(img: HTMLImageElement): Promise<boolean> {
+    if (!img.getAttribute("src")) return false;
+    try {
+        await img.decode();
+        return img.naturalWidth > 0;
+    } catch (e) {
+        return false;
+    }
+}
+
+/* Whether the browser plays the source of an <audio> or <video> on its own:
+ * it does once it has read its metadata, it does not once the element reports
+ * an error (MEDIA_ERR_SRC_NOT_SUPPORTED for a format it does not know). With
+ * preload="none" the browser would never look at the source, so the metadata
+ * is asked for - the first bytes only, not the whole file. */
+function nativeMedia(el: HTMLMediaElement): Promise<boolean> {
+    if (!el.getAttribute("src")) return Promise.resolve(false);
+    if (el.error) return Promise.resolve(false);
+    if (el.readyState >= HTMLMediaElement.HAVE_METADATA) return Promise.resolve(true);
+    return new Promise<boolean>(resolve => {
+        const done = (ok: boolean) => {
+            el.removeEventListener("loadedmetadata", onMetadata);
+            el.removeEventListener("error", onError);
+            resolve(ok);
+        };
+        const onMetadata = () => done(true);
+        const onError = () => done(false);
+        el.addEventListener("loadedmetadata", onMetadata);
+        el.addEventListener("error", onError);
+        if (el.preload === "none" || el.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+            el.preload = "metadata";
+            el.load();
+        }
+    });
 }
 
 function addScriptDirectoryAndExtIfNeeded(scriptDirectory, url, ext) {
@@ -231,4 +329,5 @@ function isConsoleRelay(core): boolean {
     return typeof core.printErr === "string" && core.printErr.indexOf("WORKER CONSOLE.") === 0;
 }
 
-export {addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, isConsoleRelay, UniversalFn};
+export {addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, isConsoleRelay, UniversalFn,
+    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia};

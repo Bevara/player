@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, nativeImage, nativeMedia } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -43,6 +43,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   }
 
   get volume() {
+    if (this.nativeVideo) return this.nativeVideo.volume;
     const message = {
       event: "get_properties",
       properties: ["volume"]
@@ -52,6 +53,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   }
 
   set volume(volume) {
+    if (this.nativeVideo) { this.nativeVideo.volume = volume; return; }
     const message = {
       event: "set_properties",
       properties: { "volume": volume }
@@ -61,6 +63,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   }
 
   set muted(muted) {
+    if (this.nativeVideo) { this.nativeVideo.muted = muted; return; }
     const message = {
       event: "set_properties",
       properties: { "muted": muted }
@@ -70,6 +73,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   }
 
   get muted() {
+    if (this.nativeVideo) return this.nativeVideo.muted;
     const message = {
       event: "get_properties",
       properties: ["muted"]
@@ -106,6 +110,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   }
 
   play(): void {
+    if (this.nativeVideo) { this.nativeVideo.play().catch(() => { }); return; }
     const message = {
       event: "set_properties",
       properties: { "play": true }
@@ -115,6 +120,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   }
 
   pause(): void {
+    if (this.nativeVideo) { this.nativeVideo.pause(); return; }
     const message = {
       event: "set_properties",
       properties: { "pause": true }
@@ -241,7 +247,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
         wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
         dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
       }
-      const scriptDirectory = this.getAttribute("script-directory") ? this.getAttribute("script-directory") : "";
+      const scriptDirectory = accessorDirectories(this);
 
       if (this.getAttribute("using")) {
         this.core = this.getAttribute("using");
@@ -340,10 +346,94 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
       this.src = data_url;
     }
 
-    this._decodingPromise = this.universal_decode();
+    this._decodingPromise = this.nativeOrUniversal();
+  }
+
+  /* True once the browser turned out to decode the source itself: no wasm was
+   * fetched, the canvas is drawn from a video element or an image instead. */
+  native = false;
+  private nativeVideo: HTMLVideoElement = null;
+  private nativeFrame = 0;
+
+  /* registry="..." without "force": the browser is given the first try, and
+   * the solver and filters are only fetched from the registry if it fails.
+   * The compositor's own features - interactive, vr - have no native
+   * counterpart, so those canvases always run it. */
+  private async nativeOrUniversal(): Promise<string> {
+    if (preferNative(this) && !this.hasAttribute("interactive") && !this.hasAttribute("vr")
+      && await this.drawNatively()) {
+      this.native = true;
+      this.dispatchEvent(new CustomEvent('native'));
+      return this.src;
+    }
+    return this.universal_decode();
+  }
+
+  /* Draws the source the way the browser decodes it: a video or a sound
+   * through a <video> element (which only reads the first bytes to tell), then
+   * an image. Neither asks for CORS, as the browser would not for a plain
+   * <video> or <img>: the canvas is then tainted, which only matters to a page
+   * reading its pixels back. */
+  private async drawNatively(): Promise<boolean> {
+    if (!this.src) return false;
+    /* The 2d context is only taken once the browser has shown it decodes the
+     * source: a canvas keeps the first kind of context it hands out, and the
+     * compositor needs its own (WebGL) when the wasm takes over. */
+    let ctx: CanvasRenderingContext2D = null;
+
+    const fit = (source: CanvasImageSource, w: number, h: number) => {
+      if (!w || !h) return;
+      if (!this.hasAttribute("width") && !this.hasAttribute("height")
+        && (this.width !== w || this.height !== h)) {
+        this.width = w;
+        this.height = h;
+      }
+      const scale = Math.min(this.width / w, this.height / h);
+      const dw = w * scale, dh = h * scale;
+      ctx.clearRect(0, 0, this.width, this.height);
+      ctx.drawImage(source, (this.width - dw) / 2, (this.height - dh) / 2, dw, dh);
+    };
+
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.playsInline = true;
+    video.loop = !this.hasAttribute("noloop");
+    video.src = this.src;
+    if (await nativeMedia(video) && (ctx = this.getContext("2d"))) {
+      this.nativeVideo = video;
+      const draw = () => {
+        if (this.nativeVideo !== video) return;
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+          fit(video, video.videoWidth, video.videoHeight);
+        }
+        this.nativeFrame = requestAnimationFrame(draw);
+      };
+      this.nativeFrame = requestAnimationFrame(draw);
+      // Unmuted autoplay may be refused until the user interacts with the
+      // page: the first frame is drawn all the same, and play() starts it.
+      video.play().catch(() => { });
+      return true;
+    }
+    video.removeAttribute("src");
+    video.load();
+
+    const img = new Image();
+    img.src = this.src;
+    if (await nativeImage(img) && (ctx = this.getContext("2d"))) {
+      fit(img, img.naturalWidth, img.naturalHeight);
+      return true;
+    }
+    return false;
   }
 
   disconnectedCallback() {
+    if (this.nativeVideo) {
+      cancelAnimationFrame(this.nativeFrame);
+      this.nativeVideo.pause();
+      this.nativeVideo.removeAttribute("src");
+      this.nativeVideo.load();
+      this.nativeVideo = null;
+    }
     this.urlToRevoke.forEach(x => URL.revokeObjectURL(x));
 
     if (this.script) {
@@ -383,7 +473,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
     }
   }
 
-  static get observedAttributes() { return ['src', 'using', 'with', 'print', 'printerr', 'out', 'progress', 'script-directory', "debug", "js", "use-webcodec"]; }
+  static get observedAttributes() { return ['src', 'registry', 'force', 'using', 'with', 'print', 'printerr', 'out', 'progress', 'script-directory', "debug", "js", "use-webcodec"]; }
 }
 
 if (!customElements.get('universal-canvas_' + version)) {

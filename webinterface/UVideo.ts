@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -133,7 +133,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
 
 
     launchWorker(script, message, resolve) {
-        const worker = new Worker(script);
+        const worker = createWorker(this, script);
         if (worker) {
             worker.postMessage(message);
 
@@ -223,7 +223,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
                 wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
                 dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
             }
-            const scriptDirectory = this.getAttribute("script-directory") ? this.getAttribute("script-directory") : "";
+            const scriptDirectory = accessorDirectories(this);
 
             if (this.getAttribute("using")) {
                 this.core = this.getAttribute("using");
@@ -401,8 +401,24 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     }
 
 
+    /* True once the browser turned out to play the source itself: no wasm was
+     * fetched, src plays as is. */
+    native = false;
+
     connectedCallback() {
-        this._decodingPromise = this.universal_decode();
+        this._decodingPromise = this.nativeOrUniversal();
+    }
+
+    /* registry="..." without "force": the browser is given the first try, and
+     * the solver and filters are only fetched from the registry if it fails. */
+    private async nativeOrUniversal(): Promise<string> {
+        if (preferNative(this) && await nativeMedia(this)) {
+            this.native = true;
+            this.dispatchEvent(new CustomEvent('native'));
+            this.dispatchEvent(new CustomEvent('ready', { detail: { cached: false, native: true } }));
+            return this.src;
+        }
+        return this.universal_decode();
     }
 
     disconnectedCallback() {
@@ -459,7 +475,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
         }
     }
 
-    static get observedAttributes() { return ['src', 'using', 'with', 'print', 'printerr', 'out', 'use-cache', 'progress', 'script-directory', 'use-worker', "debug", "js"]; }
+    static get observedAttributes() { return ['src', 'registry', 'force', 'using', 'with', 'print', 'printerr', 'out', 'use-cache', 'progress', 'script-directory', 'use-worker', "debug", "js"]; }
 }
 
 if (!customElements.get('universal-video_'+version)) {

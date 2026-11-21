@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -129,7 +129,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
 
 
     launchWorker(script, message, resolve, reject) {
-        const worker = new Worker(script);
+        const worker = createWorker(this, script);
         if (worker) {
             worker.postMessage(message);
 
@@ -228,7 +228,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
                 wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
                 dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
             }
-            const scriptDirectory = this.getAttribute("script-directory") ? this.getAttribute("script-directory") : "";
+            const scriptDirectory = accessorDirectories(this);
 
             if (this.getAttribute("using")) {
                 this.core = this.getAttribute("using");
@@ -309,7 +309,22 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
             this.scriptDirectory = '';
         }
 
-        this._decodingPromise = this.universal_decode();
+        this._decodingPromise = this.nativeOrUniversal();
+    }
+
+    /* True once the browser turned out to play the source itself: no wasm was
+     * fetched, src plays as is. */
+    native = false;
+
+    /* registry="..." without "force": the browser is given the first try, and
+     * the solver and filters are only fetched from the registry if it fails. */
+    private async nativeOrUniversal(): Promise<string> {
+        if (preferNative(this) && await nativeMedia(this)) {
+            this.native = true;
+            this.dispatchEvent(new CustomEvent('native'));
+            return this.src;
+        }
+        return this.universal_decode();
     }
 
     disconnectedCallback() {
@@ -366,7 +381,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
         }
     }
 
-    static get observedAttributes() { return ['src', 'using', 'with', 'print', 'printerr', 'out', 'use-cache', 'progress', 'script-directory', 'use-worker', "debug", "use-webcodec"]; }
+    static get observedAttributes() { return ['src', 'registry', 'force', 'using', 'with', 'print', 'printerr', 'out', 'use-cache', 'progress', 'script-directory', 'use-worker', "debug", "use-webcodec"]; }
 }
 
 if (!customElements.get('universal-audio_'+version)) {
