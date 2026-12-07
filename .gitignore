@@ -17,3 +17,5 @@ bench/media/*
 !bench/media/.gitkeep
 bench/certs/
 bench/vendor/
+config.log
+opencode.json

@@ -1,5 +1,5 @@
 #!/bin/bash
-version="1.0.2"
+version="1.0.7"
 
 mkdir -p build/
 cd build
