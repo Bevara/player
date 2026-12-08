@@ -61,7 +61,7 @@ décodeur autonome auditable derrière chaque format.
 
 ## 1. Supporté aujourd'hui
 
-**Audio** — PCM, MP1/MP2/MP3, AAC (LC et HE), **xHE-AAC / USAC**, Vorbis, Opus, **Speex**, **ALAC**,
+**Audio** — PCM, MP1/MP2/MP3, AAC (LC et HE), **xHE-AAC / USAC**, **MPEG-H 3D Audio**, Vorbis, Opus, **Speex**, **ALAC**,
 **GSM 06.10**, **SBC**, **LC3**, **TTA**, **Codec 2**, **iLBC**,
 **G.711 / G.721 / G.723**, **G.726**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
 Coherent Acoustics, AMR-NB et AMR-WB, Musepack, WavPack, FLAC, Monkey's Audio,
@@ -99,6 +99,20 @@ longueur, décalage nul, écart max **1** (80,7 et 75,3 dB). Le décodeur natif
 d'ffmpeg traite le cœur mais s'écarte des deux autres (47,8 dB) et refuse
 l'eSBR. Le filtre retire lui-même le préchauffage que porte l'edit list
 (`GF_PROP_PID_DELAY` négatif, ignoré par `writegen`), comme `libfaad`.
+
+**MPEG-H 3D Audio** (`libmpeghdec`, filtre `mpeghdec`, 8 décembre 2026) suit
+le même schéma : maillon derrière `isobmff` (pistes `mhm1` et `mha1`), décodeur
+`mpeghdec` r4.0.1 de Fraunhofer, adapté du `dec_mpeghdec.c` de GPAC. La scène
+(canaux, objets, HOA) est rendue en stéréo (CICP 2, la page ne passant pas
+d'argument) et la loudness normalisée à −24 LKFS comme le fait l'outil de
+référence. Aucun décodeur MPEG-H n'existe hors de Fraunhofer ; la vérification
+se fait donc contre leur `mpeghDecoder` natif. La bibliothèque choisit ses
+tables à virgule fixe selon l'architecture (`FDK_archdef.h` : 16 bits pour wasm
+et x86, 32 bits sur arm64) : compilé natif avec la configuration wasm32
+imposée, l'outil donne une sortie **identique échantillon par échantillon** sur
+les sept flux essayés ; contre les builds arm64 et x86_64 d'origine, l'écart
+est de 1 à 3 LSB. Les signaux sont ceux de Fraunhofer (`mpegh-test-content`),
+sous CC BY-NC-ND 4.0, aucun encodeur libre n'existant pour en produire d'autres.
 
 **La famille G.711 / G.721 / G.723** (`libg711`, filtre `audec`) est faite, mais
 par une autre porte que celle qu'on avait essayée d'abord. Aucun de ces codecs
@@ -505,7 +519,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | **CineForm / VC-5** | `gopro/cineform-sdk` | Apache-2.0 ou MIT | royalty-free | SSE2 → émulation SSE d'emscripten ; threads derrière `_THREADED` (`Codec/config.h`), à couper |
 | **JPEG XS** | `SVT-JPEG-XS` ≥ 0.10.0 (déjà en submodule) | BSD-2-Clause-Patent | licence-required | le blocage SIMD est levé en amont (chemins C portables) ; reste le pool de threads du décodeur, voir `FORMATS_STATUS.md` §4 |
 | **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
-| **MPEG-H 3D Audio** | `mpeghdec` (Fraunhofer) | licence FDK, pas OSI | licence-required | `rfmhas` est déjà dans le solveur : maillon derrière `isobmff` |
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
 | **G.722** | `sippy/libg722` | quasi domaine public | expirés | exact au bit à 64/56/48 kbit/s |
@@ -617,8 +630,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~62 |
-| Adressables, bibliothèque autonome existante | ~20 (§2, dont 19 reclassés le 8 décembre 2026) |
+| Supportés | ~63 |
+| Adressables, bibliothèque autonome existante | ~19 (§2, dont 18 reclassés le 8 décembre 2026, MPEG-H fait depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -627,7 +640,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **Codec 2**, **AVS3**, **AVS2**, **MPEG-5 EVC**, **Ut Video**, **Dirac**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
-**SILK**, **iSAC**, **FFV1**, **G.726** et **xHE-AAC / USAC**. Il ne restait alors du §2 que **VC-2
+**SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC** et **MPEG-H 3D Audio**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
