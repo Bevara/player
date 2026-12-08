@@ -65,7 +65,8 @@ décodeur autonome auditable derrière chaque format.
 **GSM 06.10**, **SBC**, **LC3**, **TTA**, **Codec 2**, **iLBC**,
 **G.711 / G.721 / G.723**, **G.726**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
 Coherent Acoustics, AMR-NB et AMR-WB, Musepack, WavPack, FLAC, Monkey's Audio,
-ADPCM (via les conteneurs), MIDI, et les formats tracker (MOD, XM, S3M, IT et
+ADPCM (via les conteneurs), **les ADPCM de jeux vidéo** (CRI ADX, PS-ADPCM,
+Nintendo DSP, IMA de Ubisoft et High Voltage, Argonaut… via vgmstream), MIDI, et les formats tracker (MOD, XM, S3M, IT et
 une centaine d'autres via libxmp).
 
 **Encodeurs natifs** (le document parle de décodage, ceci pour mémoire) :
@@ -113,6 +114,22 @@ imposée, l'outil donne une sortie **identique échantillon par échantillon** s
 les sept flux essayés ; contre les builds arm64 et x86_64 d'origine, l'écart
 est de 1 à 3 LSB. Les signaux sont ceux de Fraunhofer (`mpegh-test-content`),
 sous CC BY-NC-ND 4.0, aucun encodeur libre n'existant pour en produire d'autres.
+
+**vgmstream** (`libvgmstream`, filtre `vgmdec`, 8 décembre 2026) est un filtre
+fichier entier : vgmstream r2168-70 avec ses seuls décodeurs intégrés
+(`USE_MPEG`, `USE_VORBIS`, `USE_FFMPEG`, `USE_CELT`, `USE_SPEEX` à OFF), sortie
+PCM 16 bits, boucles ignorées. Il déclare 689 extensions : la liste de
+vgmstream moins les extensions communes et celles qu'un autre filtre traite
+déjà. Neuf fonctions de libc absentes du solveur minimal sont définies dans le
+filtre (`vgm_stubs.c`), dont `cosf` et `strtoull` qui servent vraiment à l'ADX.
+Sept signaux vérifiés, **0 échantillon d'écart** : AST, APM, ASF et TUN contre
+les décodeurs d'ffmpeg ; ADX, VAG et BRSTM contre l'arithmétique de référence
+de chaque format, réécrite hors de vgmstream (`test_signals/tools/write_vgm.py`).
+ffmpeg n'est pas une référence pour ces trois-là : il prend l'échelle ADX telle
+quelle (CRI ajoute 1), arrondit le PS-ADPCM vers zéro et omet la constante
+d'arrondi du DSP-ADPCM — 513, 81 et 29 LSB d'écart au maximum. Son ADX et son
+AUD Westwood ne sont pas des signaux utilisables : ils ne se décodent juste que
+chez lui. HCA, ATRAC9, G.719 et G.722.1 sont compilés mais non vérifiés.
 
 **La famille G.711 / G.721 / G.723** (`libg711`, filtre `audec`) est faite, mais
 par une autre porte que celle qu'on avait essayée d'abord. Aucun de ces codecs
@@ -523,8 +540,7 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
 | **G.722** | `sippy/libg722` | quasi domaine public | expirés | exact au bit à 64/56/48 kbit/s |
 | **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
-| **ADX, HCA, VAG**, DSP, et des centaines de formats de jeux | `vgmstream` | ISC | à revoir format par format | build emscripten documenté ; `USE_FFMPEG=OFF` garde les décodeurs natifs |
-| **ATRAC9** | `LibAtrac9` | MIT | under-review (Sony) | aussi accessible à travers `vgmstream` |
+| **ATRAC9** | `LibAtrac9` | MIT | under-review (Sony) | déjà compilé dans `libvgmstream`, mais sans signal de test pour le vérifier |
 | **Lyra / Lyra V2** | `google/lyra` | Apache-2.0 | royalty-free | **déconseillé** : TFLite et Bazel, aucune activité depuis 2024 |
 
 Deux entrées du §4 n'étaient pas des codecs à part : **SBC XQ** et
@@ -630,8 +646,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~63 |
-| Adressables, bibliothèque autonome existante | ~19 (§2, dont 18 reclassés le 8 décembre 2026, MPEG-H fait depuis) |
+| Supportés | ~64 |
+| Adressables, bibliothèque autonome existante | ~18 (§2, dont 17 reclassés le 8 décembre 2026, MPEG-H et vgmstream faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -640,7 +656,8 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **Codec 2**, **AVS3**, **AVS2**, **MPEG-5 EVC**, **Ut Video**, **Dirac**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
-**SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC** et **MPEG-H 3D Audio**. Il ne restait alors du §2 que **VC-2
+**SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio** et les
+**ADPCM de jeux vidéo** (vgmstream). Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.

@@ -47,7 +47,12 @@ Décoder les couches XT demanderait `libjpeg-xt` lui-même (voir §3).
 depuis le 8 décembre 2026, `libfdkaac`), MPEG-H 3D Audio (`libmpeghdec`), Vorbis, Opus, MIDI,
 MOD/XM/S3M/IT (plus ~90 formats tracker via libxmp), WavPack, AMR-NB/WB,
 Musepack, DTS, Monkey's Audio, et depuis le 8 décembre 2026 VOC, 8SVX, W64,
-RF64, NIST SPHERE, IRCAM, AVR, PAF, XI et CAF (`libsndfile`).
+RF64, NIST SPHERE, IRCAM, AVR, PAF, XI et CAF (`libsndfile`), et les formats
+audio de jeux vidéo — BRSTM, ADX, VAG, AST, APM, ASF, TUN et quelques
+centaines d'autres extensions (`libvgmstream`, vgmstream avec ses seuls
+décodeurs intégrés : les formats qui passent par mpg123, Vorbis, FFmpeg, CELT
+ou Speex ne sont pas couverts). Les sept cités sont vérifiés à l'échantillon
+près ; HCA, ATRAC9, BCSTM/BFSTM et CWAV sont compilés mais sans signal de test.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
@@ -111,7 +116,6 @@ du travail balisé.
 | DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
 | Smacker (SMK) | `libsmacker` (LGPL-2.1), vidéo et audio |
-| BRSTM, BCSTM/BFSTM, AST, CWAV/BCWAV, ADX, HCA, VAG… | `vgmstream` (ISC) : des centaines de formats de jeux vidéo, build emscripten documenté, `USE_FFMPEG=OFF` pour s'en tenir aux décodeurs natifs |
 | VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut (limite 8 d'`AGENTS.md`). Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
 
 ---
@@ -130,7 +134,8 @@ PI2 (Portrait Innovations), EGT, C4 (JEDMICS), CIT, PX, SCT, CPL.
 SMP, MOD tracker exotiques non couverts par libxmp, AT3 (ATRAC3), AW, QAU, PSF,
 THD (Dolby TrueHD, ffmpeg uniquement), WMA et RealAudio (voir §4), SWA, GSM,
 MPC déjà couvert. BRSTM, AST, CWAV/BCWAV et VOX sont passés au §4 le
-8 décembre 2026, VOC au §1 (`libsndfile`).
+8 décembre 2026, VOC au §1 (`libsndfile`) ; BRSTM, AST et CWAV/BCWAV ont suivi
+au §1 le même jour (`libvgmstream`).
 
 **Vidéo** — Bink (BIK/BK2), RealVideo (RM/RMVB), WMV/VC-1, NSV,
 Indeo, Cinepak, THP (Nintendo), ROQ, STR (PlayStation), BRAW (Blackmagic), DVR-MS,
