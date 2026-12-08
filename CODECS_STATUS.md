@@ -260,8 +260,8 @@ de plus de 1** (moyenne 0,016) — l'arrondi flottant du build wasm.
 **Vidéo** — MPEG-1 Part 2, **H.261**, H.262/MPEG-2, **H.263**, MPEG-4 Part 2
 (Xvid), H.264/AVC, H.265/HEVC, H.266/VVC, AV1, VP8, VP9, Theora,
 **Motion JPEG**, **Motion JPEG 2000**, **AVS2**, **AVS3**, **MPEG-5 EVC**,
-**Ut Video**, **Dirac**, **FFV1** et **Hap** (Hap, Hap Alpha, Hap Q, Hap Q Alpha,
-Hap Alpha-only).
+**Ut Video**, **Dirac**, **FFV1**, **Hap** (Hap, Hap Alpha, Hap Q, Hap Q Alpha,
+Hap Alpha-only) et **CineForm** (VC-5 : YUV 4:2:2, RGB 4:4:4, RGBA 4:4:4:4).
 
 **Motion JPEG** et **Motion JPEG 2000** n'ont demandé aucun décodeur : chaque
 trame est une image complète, donc `libjpeg` et `openjpeg` conviennent tels
@@ -553,6 +553,56 @@ spécification, la sortie ne bouge pas d'une valeur. Le mp4 de la chaîne,
 comparé au décodage natif passé par l'arithmétique exacte de `rgbyuv`, est à
 54–58 dB par plan (la perte x264) ; HapA en ressort sans perte.
 
+**CineForm** (`libcineform`, filtre `cfhddec`, 8 décembre 2026) est le codec
+intra à ondelettes de GoPro, normalisé en SMPTE ST 2073 (VC-5). Maillon derrière
+`isobmff` ou `avidmx`, comme Hap : les deux démultiplexeurs émettent le 4CC
+`CFHD` comme identifiant de codec, avec la taille de l'image. Le décodeur est le
+SDK de GoPro lui-même (`gopro/cineform-sdk`, Apache-2.0 ou MIT), moitié décodage
+seulement, sortie RG48 arrondie à 8 bits ici, alpha abandonné.
+
+Le SDK confie son travail à des pools de threads (message START, puis attente)
+— la limite 4 d'`AGENTS.md`, troisième bibliothèque à pool sur quatre.
+`_THREADED=0` ne compile plus en amont. `cineform.patch` ajoute
+`CFHD_INLINE_POOL`, posé sous `__EMSCRIPTEN__` : envoyer START exécute la
+procédure du pool sur le thread appelant, qui prend le message, traite toutes
+les unités de travail et rend la main quand l'attente suivante échoue. Il faut
+**aussi** annoncer un seul processeur : le décodeur découpe une partie de son
+travail selon ce nombre, une part par index de thread, et avec huit processeurs
+annoncés pour un pool d'un thread seule la première part était faite — une
+image fausse, sans erreur. Avec les deux, la sortie est celle du SDK d'origine
+limité à un thread, octet pour octet, sur tous les formats de sortie essayés. Le
+SDK d'origine à plusieurs threads n'est, lui, **pas déterministe** sur certains
+formats (YU64 d'une source RGB, b64a d'une source RGBA) : une course en amont,
+qui en fait une mauvaise référence. Le reste du patch est propre à emscripten :
+pas de MMX (un `#include` inutile, un chemin déjà sauté pour Win64), le
+`<mm_malloc.h>` de clang qui redéfinit celui d'emscripten, un `extern "C"`
+orphelin qui tombe sur `<byteswap.h>`, et `-D_ASMOPT=0` parce que wasm32
+n'étant pas LP64, `config.h` choisirait les blocs `__asm` x86. Le SSE2 tourne
+sur l'émulation d'emscripten. Une douzaine d'imports (`asinf`, `rand`,
+`__cxa_throw`…) sont définis dans le filtre, qui se charge ainsi sous tous les
+solveurs.
+
+Signaux : les deux échantillons de GoPro du dépôt du SDK (1080p, 24 images,
+YUV 4:2:2 et RGB 4:4:4, en AVI, écrits par l'encodeur de GoPro) et trois
+fichiers 320×180 de 50 images faits par l'encodeur CineForm d'ffmpeg en
+QuickTime (YUV 4:2:2 10 bits, RGB 4:4:4 et RGBA 4:4:4:4 12 bits ;
+`test_signals/tools/gen_cfhd_samples.sh`). Le 4:2:2 est converti en BT.709
+plage vidéo, la convention de CineForm (« CG 709 ») : ffmpeg prendrait BT.601
+et le SDK, faute de métadonnée, décoderait en 709. Vérification
+(`check_cfhd_samples.py`) : build wasm **identique** au build natif, sur les
+cinq ; contre le décodeur d'ffmpeg, avant toute conversion de couleur, au plus
+3 pas sur 1023 en 4:2:2 et 4 sur 4095 en 4:4:4, le SDK en moyenne 0,3 pas
+au-dessus — l'arrondi final d'ffmpeg, pas celui du SDK : sur le fichier RGB fait
+par ffmpeg, le SDK est le plus proche des deux de l'image source ; conversion
+4:2:2 → RGB du SDK à 2,3 niveaux sur 255 au plus d'une conversion BT.709
+indépendante (chrominance répétée). Dans le navigateur, le mp4 de la chaîne se
+décode en **exactement** les images qu'on obtient en passant le décodage natif
+par `rgbyuv` puis par le libx264 d'ffmpeg réglé comme le filtre `libx264`
+(veryfast, zerolatency, ABR 1000 kb/s, sans B, un thread) : le x264 wasm sans
+assembleur et le x264 natif produisent le même flux. La perte x264 seule est de
+52–57 dB en 320×180 et sous 30 dB sur les 1080p de GoPro — ce que donne 1 Mb/s
+à cette taille ; un seuil fixe en dB n'aurait rien prouvé.
+
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
@@ -582,7 +632,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
 | **Smacker** (vidéo et audio) | `libsmacker` | LGPL-2.1 | aucun connu | ne décode pas Bink Audio |
-| **CineForm / VC-5** | `gopro/cineform-sdk` | Apache-2.0 ou MIT | royalty-free | SSE2 → émulation SSE d'emscripten ; threads derrière `_THREADED` (`Codec/config.h`), à couper |
 | **JPEG XS** | `SVT-JPEG-XS` ≥ 0.10.0 (déjà en submodule) | BSD-2-Clause-Patent | licence-required | le blocage SIMD est levé en amont (chemins C portables) ; reste le pool de threads du décodeur, voir `FORMATS_STATUS.md` §4 |
 | **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
@@ -694,8 +743,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~66 |
-| Adressables, bibliothèque autonome existante | ~16 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722 et Hap faits depuis) |
+| Supportés | ~67 |
+| Adressables, bibliothèque autonome existante | ~15 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap et CineForm faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -705,7 +754,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
 **SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
-**ADPCM de jeux vidéo** (vgmstream), **G.722** et **Hap**. Il ne restait alors du §2 que **VC-2
+**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap** et **CineForm**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
