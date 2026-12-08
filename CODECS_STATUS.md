@@ -260,7 +260,8 @@ de plus de 1** (moyenne 0,016) — l'arrondi flottant du build wasm.
 **Vidéo** — MPEG-1 Part 2, **H.261**, H.262/MPEG-2, **H.263**, MPEG-4 Part 2
 (Xvid), H.264/AVC, H.265/HEVC, H.266/VVC, AV1, VP8, VP9, Theora,
 **Motion JPEG**, **Motion JPEG 2000**, **AVS2**, **AVS3**, **MPEG-5 EVC**,
-**Ut Video**, **Dirac** et **FFV1**.
+**Ut Video**, **Dirac**, **FFV1** et **Hap** (Hap, Hap Alpha, Hap Q, Hap Q Alpha,
+Hap Alpha-only).
 
 **Motion JPEG** et **Motion JPEG 2000** n'ont demandé aucun décodeur : chaque
 trame est une image complète, donc `libjpeg` et `openjpeg` conviennent tels
@@ -517,6 +518,41 @@ d'accord avec ffmpeg **sans un seul échantillon d'écart** sur les 50 trames.
 (3) Le mp4 de la chaîne se compare à cette référence à **~64 dB de PSNR** — la
 perte de ré-encodage x264, et rien d'autre.
 
+**Hap** (`libhap`, filtre `hapdec`, 8 décembre 2026) est le codec de lecture
+temps réel de Vidvox : chaque image est une texture GPU (DXT1, DXT5, YCoCg
+« scaled » en DXT5, RGTC1), le plus souvent recompressée par Snappy, en un ou
+plusieurs morceaux. Maillon derrière `isobmff`, comme Ut Video derrière
+`avidmx` : pour une entrée d'échantillon inconnue, `isobmff` émet un pid dont
+l'identifiant de codec **est** le 4CC, avec la taille de l'image — `Hap1`,
+`Hap5`, `HapY`, `HapM`, `HapA` sont les entrées du filtre. La bibliothèque de
+référence `Vidvox/hap` (BSD-2) et Snappy (C++, BSD-3) défont la trame ; les
+blocs sont développés par `bcdec`, déjà dans l'arbre. Sortie RGB, alpha
+abandonné. Hap R (BC7) et Hap HDR (BC6H) sont refusés : bcdec les lit, mais
+rien ici ne les écrit ni ne les décode une seconde fois.
+
+Le graphe est `isobmff_1;libhap_1;rgbyuv_1;isobmff_1;libx264_1`. Sans
+`rgbyuv_1`, il se résout **quand même** : `mp4mx` accepte le RGB brut et
+l'écrit en `uncv`, 8,6 Mo, piste `vide` présente — le test structurel habituel
+passerait. Le test karma vérifie donc l'entrée `avc1`/`avcC`, l'absence
+d'`uncv`, les 50 échantillons et la taille, et une variante sans `rgbyuv_1` a
+été vérifiée **rouge** sur les cinq cas.
+
+Signaux : 50 trames 320×180 (`test_signals/tools/gen_hap_samples.sh`). L'ffmpeg
+courant n'a pas d'encodeur Hap (il faut libsnappy) : un ffmpeg minimal a été
+construit depuis `third_parties/ffmpeg`, comme générateur seulement, pour Hap,
+Hap Alpha et Hap Q. ffmpeg n'écrit ni HapM ni HapA : `tools/write_hap.c` les
+produit par le `HapEncode` de la bibliothèque de référence, à partir de la
+texture YCoCg du fichier Hap Q et d'un RGTC1 de l'alpha source. Vérification
+sur la moitié décodage du filtre, compilée en natif : HapA **identique** au
+décodeur d'ffmpeg ; Hap (DXT1) **identique** à un décodeur BC1 à arrondi exact
+écrit dans `check_hap_samples.py`, ffmpeg à ±1 sur 2,2 % des valeurs (il
+tronque l'interpolation 1/3–2/3 que le format arrondit) ; Hap Alpha ±1 ; Hap Q
+et Hap Q Alpha ±2 — le même arrondi sur Co et Cg, additionnés dans R : avec la
+formule YCoCg entière d'ffmpeg à la place de celle, flottante, de la
+spécification, la sortie ne bouge pas d'une valeur. Le mp4 de la chaîne,
+comparé au décodage natif passé par l'arithmétique exacte de `rgbyuv`, est à
+54–58 dB par plan (la perte x264) ; HapA en ressort sans perte.
+
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
@@ -546,7 +582,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
 | **Smacker** (vidéo et audio) | `libsmacker` | LGPL-2.1 | aucun connu | ne décode pas Bink Audio |
-| **Hap, Hap Alpha, Hap Q** | `Vidvox/hap` + Snappy | BSD-2 | brevets S3TC expirés | maillon derrière `isobmff` ; le DXT est déjà décodé par `bcdec` |
 | **CineForm / VC-5** | `gopro/cineform-sdk` | Apache-2.0 ou MIT | royalty-free | SSE2 → émulation SSE d'emscripten ; threads derrière `_THREADED` (`Codec/config.h`), à couper |
 | **JPEG XS** | `SVT-JPEG-XS` ≥ 0.10.0 (déjà en submodule) | BSD-2-Clause-Patent | licence-required | le blocage SIMD est levé en amont (chemins C portables) ; reste le pool de threads du décodeur, voir `FORMATS_STATUS.md` §4 |
 | **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
@@ -659,8 +694,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~65 |
-| Adressables, bibliothèque autonome existante | ~17 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream et G.722 faits depuis) |
+| Supportés | ~66 |
+| Adressables, bibliothèque autonome existante | ~16 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722 et Hap faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -670,7 +705,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
 **SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
-**ADPCM de jeux vidéo** (vgmstream) et **G.722**. Il ne restait alors du §2 que **VC-2
+**ADPCM de jeux vidéo** (vgmstream), **G.722** et **Hap**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
