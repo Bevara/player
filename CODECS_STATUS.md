@@ -63,7 +63,7 @@ décodeur autonome auditable derrière chaque format.
 
 **Audio** — PCM, MP1/MP2/MP3, AAC (LC et HE), **xHE-AAC / USAC**, **MPEG-H 3D Audio**, Vorbis, Opus, **Speex**, **ALAC**,
 **GSM 06.10**, **SBC**, **LC3**, **TTA**, **Codec 2**, **iLBC**,
-**G.711 / G.721 / G.723**, **G.726**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
+**G.711 / G.721 / G.723**, **G.722**, **G.726**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
 Coherent Acoustics, AMR-NB et AMR-WB, Musepack, WavPack, FLAC, Monkey's Audio,
 ADPCM (via les conteneurs), **les ADPCM de jeux vidéo** (CRI ADX, PS-ADPCM,
 Nintendo DSP, IMA de Ubisoft et High Voltage, Argonaut… via vgmstream), MIDI, et les formats tracker (MOD, XM, S3M, IT et
@@ -130,6 +130,20 @@ quelle (CRI ajoute 1), arrondit le PS-ADPCM vers zéro et omet la constante
 d'arrondi du DSP-ADPCM — 513, 81 et 29 LSB d'écart au maximum. Son ADX et son
 AUD Westwood ne sont pas des signaux utilisables : ils ne se décodent juste que
 chez lui. HCA, ATRAC9, G.719 et G.722.1 sont compilés mais non vérifiés.
+
+**G.722** (`libg722`, filtre `g722dec`, 8 décembre 2026) lit le `.g722` brut,
+un octet par paire d'échantillons, sans en-tête : 64 kbit/s par défaut, la page
+ne passant pas d'argument. Bibliothèque `sippy/libg722` (lignée CMU / Steve
+Underwood), le décodeur seul. Vérifié contre la référence de l'UIT, l'outil
+G.191 (`openitu/STL`) compilé en natif : libg722 redonne à l'octet près ses
+sorties de référence `outsp1/2/3.bin` dans les trois modes, et sur les deux
+signaux de test la sortie du player est **identique échantillon par
+échantillon** à `decg722` comme à ffmpeg. Un piège : à 56 et 48 kbit/s,
+libg722 « non packé » attend un code de 7 ou 6 bits calé à droite, alors
+qu'un octet G.722 porte ses bits auxiliaires en bas ; sans décalage, ces deux
+modes rendent du bruit. Le filtre décale (option `bitrate`, hors de portée de
+la page). L'encodeur G.722 d'ffmpeg sort, à réglages par défaut, exactement les
+octets de l'encodeur de référence de l'UIT.
 
 **La famille G.711 / G.721 / G.723** (`libg711`, filtre `audec`) est faite, mais
 par une autre porte que celle qu'on avait essayée d'abord. Aucun de ces codecs
@@ -538,7 +552,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
-| **G.722** | `sippy/libg722` | quasi domaine public | expirés | exact au bit à 64/56/48 kbit/s |
 | **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
 | **ATRAC9** | `LibAtrac9` | MIT | under-review (Sony) | déjà compilé dans `libvgmstream`, mais sans signal de test pour le vérifier |
 | **Lyra / Lyra V2** | `google/lyra` | Apache-2.0 | royalty-free | **déconseillé** : TFLite et Bazel, aucune activité depuis 2024 |
@@ -646,8 +659,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~64 |
-| Adressables, bibliothèque autonome existante | ~18 (§2, dont 17 reclassés le 8 décembre 2026, MPEG-H et vgmstream faits depuis) |
+| Supportés | ~65 |
+| Adressables, bibliothèque autonome existante | ~17 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream et G.722 faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -656,8 +669,8 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **Codec 2**, **AVS3**, **AVS2**, **MPEG-5 EVC**, **Ut Video**, **Dirac**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
-**SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio** et les
-**ADPCM de jeux vidéo** (vgmstream). Il ne restait alors du §2 que **VC-2
+**SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
+**ADPCM de jeux vidéo** (vgmstream) et **G.722**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
@@ -678,4 +691,4 @@ gf_audio_fmt_all_shortnames()`) est correcte — instrumentée, elle produit bie
 `pc8|pcm|pcmb|s24|…`. Et donner au faisceau WAV ses propres caps de sortie, sur
 le modèle du second faisceau de `reframe_flac.c`, ne change rien. C'est un
 défaut du filtre amont, non résolu, et il bloquerait aussi G.726 et G.722 par
-cette voie.
+cette voie ; tous deux sont passés par le flux brut (`.g726`, `.g722`).
