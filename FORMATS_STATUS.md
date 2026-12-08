@@ -43,7 +43,8 @@ une version tone-mappée (écart max 203 avec l'original) ; sur le fichier à
 résiduel sans perte, la base est un JPEG avec perte ordinaire (écart max 18).
 Décoder les couches XT demanderait `libjpeg-xt` lui-même (voir §3).
 
-**Audio** — WAV/PCM, AIFF, FLAC, MP1/MP2/MP3, AC-3, AAC, Vorbis, Opus, MIDI,
+**Audio** — WAV/PCM, AIFF, FLAC, MP1/MP2/MP3, AC-3, AAC (xHE-AAC / USAC compris
+depuis le 8 décembre 2026, `libfdkaac`), Vorbis, Opus, MIDI,
 MOD/XM/S3M/IT (plus ~90 formats tracker via libxmp), WavPack, AMR-NB/WB,
 Musepack, DTS, Monkey's Audio, et depuis le 8 décembre 2026 VOC, 8SVX, W64,
 RF64, NIST SPHERE, IRCAM, AVR, PAF, XI et CAF (`libsndfile`).

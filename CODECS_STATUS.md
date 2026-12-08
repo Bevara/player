@@ -61,7 +61,7 @@ décodeur autonome auditable derrière chaque format.
 
 ## 1. Supporté aujourd'hui
 
-**Audio** — PCM, MP1/MP2/MP3, AAC (LC et HE), Vorbis, Opus, **Speex**, **ALAC**,
+**Audio** — PCM, MP1/MP2/MP3, AAC (LC et HE), **xHE-AAC / USAC**, Vorbis, Opus, **Speex**, **ALAC**,
 **GSM 06.10**, **SBC**, **LC3**, **TTA**, **Codec 2**, **iLBC**,
 **G.711 / G.721 / G.723**, **G.726**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
 Coherent Acoustics, AMR-NB et AMR-WB, Musepack, WavPack, FLAC, Monkey's Audio,
@@ -87,6 +87,18 @@ n'a de conteneur — et chacun est confronté à une seconde implémentation :
 | TTA | `libtta` | sans perte : **0 sur 882 000** face à l'audio encodé |
 | LC3 | `liblc3` (Google) | 97 sur 960 000, écart max **1**, face au `dlc3` amont — arrondi flottant du build wasm |
 | Codec 2 | `libcodec2` | 4 026 sur 80 000, écart max 40 (moyenne 0,17 LSB) face au `c2dec` amont |
+
+**xHE-AAC / MPEG-D USAC** (`libfdkaac`, filtre `fdkaacdec`, 8 décembre 2026)
+est un maillon derrière `isobmff`, qui reconnaît l'objet audio 42 dans
+l'AudioSpecificConfig et annonce `GF_CODECID_USAC` ; l'AAC ordinaire reste à
+`libfaad`. Le décodeur est la bibliothèque FDK AAC de Fraunhofer (licence FDK,
+sans aucun droit de brevet : `patents` à `licence-required`, pool AAC de
+Via LA). Normalisation de loudness, DRC et limiteur sont coupés. Vérifié face
+au décodeur d'Apple sur deux encodages exhale 1.2.2 : cœur seul et eSBR, même
+longueur, décalage nul, écart max **1** (80,7 et 75,3 dB). Le décodeur natif
+d'ffmpeg traite le cœur mais s'écarte des deux autres (47,8 dB) et refuse
+l'eSBR. Le filtre retire lui-même le préchauffage que porte l'edit list
+(`GF_PROP_PID_DELAY` négatif, ignoré par `writegen`), comme `libfaad`.
 
 **La famille G.711 / G.721 / G.723** (`libg711`, filtre `audec`) est faite, mais
 par une autre porte que celle qu'on avait essayée d'abord. Aucun de ces codecs
@@ -605,7 +617,7 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~61 |
+| Supportés | ~62 |
 | Adressables, bibliothèque autonome existante | ~20 (§2, dont 19 reclassés le 8 décembre 2026) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
@@ -615,7 +627,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **Codec 2**, **AVS3**, **AVS2**, **MPEG-5 EVC**, **Ut Video**, **Dirac**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
-**SILK**, **iSAC**, **FFV1** et **G.726**. Il ne restait alors du §2 que **VC-2
+**SILK**, **iSAC**, **FFV1**, **G.726** et **xHE-AAC / USAC**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
