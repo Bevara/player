@@ -14,7 +14,7 @@ test le vérifie.
 
 ## 1. Supporté aujourd'hui
 
-**Image** — PNG, JPEG, JPEG 2000 (et HTJ2K, partie 15), JPEG XL, BMP/DIB, TIFF, GIF (image et
+**Image** — PNG, JPEG, JPEG 2000 (et HTJ2K, partie 15), JPEG XL, **JPEG XS** (`.jxs`, et en MP4 côté vidéo), BMP/DIB, TIFF, GIF (image et
 animation), WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
 FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
@@ -32,6 +32,7 @@ permet :
 | PSD/PSB | `libpsd` (psd_sdk) | RLE et brut : **0 octet d'écart**, Pillow d'accord sur les deux |
 | XCF | `libxcf` (cœur de xcftools) | RLE et non compressé : **0 octet d'écart** |
 | MSP | `librecoil` (RECOIL) | **0 octet d'écart** face à Pillow |
+| JPEG XS | `libjpegxs` (SVT-JPEG-XS) | sans perte : **0 octet d'écart** face à l'image source (`Freedom.png`) ; avec perte : plans identiques au décodeur d'origine à threads — pas d'autre décodeur que SVT. Voir `CODECS_STATUS.md` |
 | PCX, TGA, SGI, PNM, XBM | `simpleimg` (décodeurs écrits dans le dépôt) | 10 fichiers, **0 octet d'écart** face à Pillow — deux fois : en natif puis à travers le pipeline |
 
 **JPEG XT** est un cas à part : ses fichiers sont déjà lus par `libjpeg`, parce
@@ -111,7 +112,6 @@ du travail balisé.
 | APNG | libpng + le patch APNG |
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
 | NITF | `nitro` — **construit mais inutilisable** : coda-oss refuse une cible 32 bits (`Unexpected Pointer Size: 4 Bytes`) |
-| JPEG XS | `SVT-JPEG-XS` — le submodule (96f8f06) compile ses intrinsèques x86 SSE4/AVX2 sans condition, mais **la v0.10.0 (30 octobre 2026) lève ce blocage** : sur un processeur inconnu, le CMake amont se replie sur les chemins C portables. Reste le décodeur, qui répartit son travail sur trois étages de threads (`DecHandle.c:346-354`) : c'est le piège de `davs2`, il faudra un patch qui exécute le travail sur place (limite 4 d'`AGENTS.md`). Brevets : licence-required |
 | WMA, RealAudio | codecs de Rockbox — vrai portage, ils s'appuient sur l'API codec de Rockbox |
 | DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
@@ -169,10 +169,10 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~132 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~133 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 7 (§2) |
 | Bibliothèque prête, filtre à écrire | 3 (§3) |
-| Décodeur libre existant, à intégrer | ~13 (§4) |
+| Décodeur libre existant, à intégrer | ~12 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
 

@@ -261,7 +261,8 @@ de plus de 1** (moyenne 0,016) — l'arrondi flottant du build wasm.
 (Xvid), H.264/AVC, H.265/HEVC, H.266/VVC, AV1, VP8, VP9, Theora,
 **Motion JPEG**, **Motion JPEG 2000**, **AVS2**, **AVS3**, **MPEG-5 EVC**,
 **Ut Video**, **Dirac**, **FFV1**, **Hap** (Hap, Hap Alpha, Hap Q, Hap Q Alpha,
-Hap Alpha-only) et **CineForm** (VC-5 : YUV 4:2:2, RGB 4:4:4, RGBA 4:4:4:4).
+Hap Alpha-only), **CineForm** (VC-5 : YUV 4:2:2, RGB 4:4:4, RGBA 4:4:4:4) et
+**JPEG XS** (YUV 4:2:0/4:2:2/4:4:4, RGB par RCT, alpha, 8 à 16 bits).
 
 **Motion JPEG** et **Motion JPEG 2000** n'ont demandé aucun décodeur : chaque
 trame est une image complète, donc `libjpeg` et `openjpeg` conviennent tels
@@ -603,7 +604,52 @@ assembleur et le x264 natif produisent le même flux. La perte x264 seule est de
 52–57 dB en 320×180 et sous 30 dB sur les 1080p de GoPro — ce que donne 1 Mb/s
 à cette taille ; un seuil fixe en dB n'aurait rien prouvé.
 
-**Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG-LS,
+**JPEG XS** (`libjpegxs`, filtre `jxsdec`, 8 décembre 2026, ISO/IEC 21122) est
+le codec à ondelettes basse latence des liaisons de production (SMPTE ST
+2110-22, IPMX). Décodeur : `SVT-JPEG-XS` d'Intel (BSD-2-Clause-Patent), passé
+en v0.10.0, qui sur un processeur inconnu — emscripten s'annonce « x86 » sans
+`ARCH_X86_64` — ne construit que ses chemins C portables, sans nasm. Un seul
+filtre, deux entrées : maillon derrière `isobmff` pour l'entrée d'échantillon
+MP4 `jxsm` (ISO/IEC 21122-3, que GPAC ne connaît pas et émet comme 4CC), et
+fichier entier pour un flux de code `.jxs` nu, décodé comme image fixe (la
+première trame).
+
+L'API de la bibliothèque fait toujours tourner ses trois étages (en-tête et
+découpe des tranches, tranches, recollement des tranches et transformée de
+couleur) sur des threads, qui ne démarrent pas dans un side module :
+`get_frame` attendrait indéfiniment — limite 4 d'`AGENTS.md`, quatrième
+bibliothèque à pool sur cinq. Plutôt que de patcher le pool,
+`svt-jpeg-xs.patch` ajoute un décodeur synchrone (`DecSync.c`,
+`svt_jpeg_xs_sync_decoder_open/decode/close`) qui appelle les mêmes fonctions
+internes dans l'ordre sur le thread appelant, le recollement des tranches fait
+par l'étage final comme avec un seul thread de tranche ; la fonction de découpe
+des tranches devient non statique pour lui. Quatre imports de son journal
+(`atexit`, `flockfile`, `funlockfile`, `pthread_once`) sont définis dans le
+filtre, qui se charge sous tous les solveurs. Le Y'CbCr est pris en BT.709
+plage vidéo — le flux de code ne dit pas la matrice — et converti en entiers,
+pour que natif et wasm donnent les mêmes octets.
+
+Signaux (`test_signals/tools/gen_jxs_samples.sh`), tous de l'encodeur de SVT :
+quatre MP4 320×180 de 50 images (YUV 4:2:2 10 bits à 3 bpp, 4:2:0 8 bits à
+2 bpp, 4:4:4 12 bits sans perte, RGB 8 bits par la transformée réversible à
+4 bpp ; boîtes écrites par `tools/mux_jxs_mp4.py` comme le plugin ffmpeg de SVT
+les écrit) et deux `.jxs` de `Freedom.png` (RCT sans perte, 4:2:2 10 bits à
+2 bpp). Il n'y a pas de second décodeur JPEG XS qui ne soit pas SVT lui-même
+(celui d'ffmpeg l'enveloppe), d'où la vérification (`check_jxs_samples.py`) :
+le chemin synchrone, en C seul comme en wasm, rend **les mêmes plans** que le
+décodeur d'origine à threads (`SvtJpegxsDecApp`, NEON, threads par défaut et
+`--lp 4`) sur les six ; indépendamment de tout décodeur, les flux sans perte
+rendent **exactement** leur image source, `Freedom.png` comprise à travers la
+sortie RGB24 du filtre ; RGB24 à 0,5 niveau sur 255 au plus d'une conversion
+BT.709 flottante des plans ; wasm **identique** au natif. Hors signaux publiés, un
+YUVA 4:4:4:4 de l'encodeur donne aussi les plans du décodeur d'origine (alpha
+abandonné) ; le gris (une composante) est traité mais n'a pas été essayé,
+l'encodeur de SVT n'en écrivant pas. Dans le navigateur, les
+deux PNG de la voie image sont le RGB24 natif à l'octet près, et le mp4 de la
+chaîne vidéo se décode en exactement les images du décodage natif passé par
+`rgbyuv` puis par le libx264 d'ffmpeg réglé comme le filtre `libx264`.
+
+**Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG XS, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
 
@@ -632,7 +678,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
 | **Smacker** (vidéo et audio) | `libsmacker` | LGPL-2.1 | aucun connu | ne décode pas Bink Audio |
-| **JPEG XS** | `SVT-JPEG-XS` ≥ 0.10.0 (déjà en submodule) | BSD-2-Clause-Patent | licence-required | le blocage SIMD est levé en amont (chemins C portables) ; reste le pool de threads du décodeur, voir `FORMATS_STATUS.md` §4 |
 | **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
@@ -743,8 +788,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~67 |
-| Adressables, bibliothèque autonome existante | ~15 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap et CineForm faits depuis) |
+| Supportés | ~68 |
+| Adressables, bibliothèque autonome existante | ~14 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap, CineForm et JPEG XS faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -754,7 +799,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
 **SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
-**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap** et **CineForm**. Il ne restait alors du §2 que **VC-2
+**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm** et **JPEG XS**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
