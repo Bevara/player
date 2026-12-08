@@ -1,6 +1,6 @@
 # Couverture des codecs de List_of_codecs et Lossy_compression
 
-État au 7 septembre 2026. Périmètre : les deux pages
+État au 7 septembre 2026, révisé le 8 décembre 2026 (§2, codecs reclassés). Périmètre : les deux pages
 [List of codecs](https://en.wikipedia.org/wiki/List_of_codecs) et
 [Lossy compression](https://en.wikipedia.org/wiki/Lossy_compression). La
 seconde n'ajoute presque rien à la première : ses codecs concrets y figurent
@@ -67,6 +67,15 @@ décodeur autonome auditable derrière chaque format.
 Coherent Acoustics, AMR-NB et AMR-WB, Musepack, WavPack, FLAC, Monkey's Audio,
 ADPCM (via les conteneurs), MIDI, et les formats tracker (MOD, XM, S3M, IT et
 une centaine d'autres via libxmp).
+
+**Encodeurs natifs** (le document parle de décodage, ceci pour mémoire) :
+AVC (`libx264`, `encx264`), HEVC (`libx265`), MP3 (`liblame`, `enclame`), Opus
+(`libopusenc`, `encopus`) et, depuis le 13 septembre 2026, **AAC-LC**
+(`libfaac`, `encfaac`, faac 2.1) : 13,7 dB de SNR sur `geminiani48.wav` à
+128 kbit/s contre 14,6 dB pour l'encodeur `aac` d'ffmpeg, décalage nul après
+décodage (retard de 1024 échantillons déclaré dans l'edit list). C'est la
+route AAC sans WebCodecs, celle que MSE accepte dans un mp4 — la balise audio
+n'y passe que si elle demande `c=aac`, mp4mx acceptant sinon le PCM tel quel.
 
 Les cinq derniers sont des décodeurs de fichier entier — aucun de ces formats
 n'a de conteneur — et chacun est confronté à une seconde implémentation :
@@ -146,7 +155,7 @@ pas une référence au niveau de l'échantillon.
 
 L'écart de Codec 2 est plus large que les autres et s'explique : c'est un codeur
 sinusoïdal en virgule flottante, où les arrondis s'accumulent à travers le LPC
-et la synthèse. Une part vient de ce build lui-même — `solver_minimal_1`
+et la synthèse. Une part vient de ce build lui-même — `mm_solver_minimal_1.0.1`
 n'exporte aucune fonction mathématique simple précision, donc `codec2_stubs.c`
 fait passer `cosf`/`sinf`/`expf` par leurs versions double, ce qui est *plus*
 précis que le chemin natif, pas moins.
@@ -155,8 +164,8 @@ Deux points notés en chemin. **TTA lève un point qu'`AGENTS.md` listait comme
 non résolu** : son API C est bien un singleton, et le filtre refuse une seconde
 instance simultanée plutôt que de laisser corrompre la première. Et **libtta
 utilise `setjmp`** : le module importe quatre trampolines `invoke_*`, tous
-définis par le glue de `solver_minimal_1` — dont le jeu est bien plus riche que
-celui de `solver_1`, qui n'en a que trois.
+définis par le glue de `mm_solver_minimal_1.0.1` — dont le jeu est bien plus riche que
+celui de `mm_solver_1.0.1`, qui n'en a que trois.
 
 **ALAC** est le deuxième maillon de chaîne du dépôt : `isobmff` démuxe le
 MP4/M4A et émet un pid `GF_CODECID_ALAC`, que `alacdec` consomme. Vérification
@@ -165,8 +174,8 @@ sur 882 000** face à l'audio qui a été encodé.
 
 Deux obstacles ont dû être levés, aucun des deux dans le filtre lui-même :
 
-1. `isobmff` importe une cinquantaine de symboles GPAC que `solver_minimal_1`
-   n'exporte pas, donc **il exige `solver_1`** — ce que font déjà les tests
+1. `isobmff` importe une cinquantaine de symboles GPAC que `mm_solver_minimal_1.0.1`
+   n'exporte pas, donc **il exige `mm_solver_1.0.1`** — ce que font déjà les tests
    vidéo qui s'en servent. Le symptôme était opaque : emscripten plante dans son
    propre `reportUndefinedSymbols`, lequel ne nomme aucun symbole.
 2. `EndianPortable.c` d'Apple ne reconnaît pas wasm32 et laissait tous ses
@@ -296,7 +305,7 @@ et toutes deux se présentent en flux élémentaire nu : le filtre prend le
 fichier entier, le découpe sur les codes de départ image et séquence et émet
 une trame YUV par image. Le test est fonctionnel — `UVideo.ts` impose
 `out.mp4` et `["c=avc"]`, donc un décodeur vidéo brut a toujours `isobmff_1`
-et `libx264_1` derrière lui, et `solver_1` pour les mêmes symboles GPAC que
+et `libx264_1` derrière lui, et `mm_solver_1.0.1` pour les mêmes symboles GPAC que
 réclame ALAC.
 
 Chacun a demandé une correction en amont :
@@ -451,7 +460,7 @@ d'accord avec ffmpeg **sans un seul échantillon d'écart** sur les 50 trames.
 (3) Le mp4 de la chaîne se compare à cette référence à **~64 dB de PSNR** — la
 perte de ré-encodage x264, et rien d'autre.
 
-**Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000, JPEG XL, JPEG-LS,
+**Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
 
@@ -468,6 +477,35 @@ peine de travailler.
 | **G.727** | aucune | G.726 est fait (`ffmpeg-g726`), mais G.727 est de l'ADPCM *emboîté* — bits de cœur et bits d'enrichissement — que ni le code de Sun ni ffmpeg n'implémentent. La seule référence est le module G.727 de la STL de l'UIT-T (G.191), dont la licence n'est pas une licence libre |
 | **VC-2 profil HQ** | `vc2-reference` (BBC), peut-être ffmpeg | Voir ci-dessous : l'entrée précédente était inexacte sur deux points, et le blocage réel n'est pas celui qu'elle décrivait |
 | **Draco**, **meshopt** | `libdraco`, `meshoptimizer` | maillages 3D : hors du domaine d'un player audio/vidéo/image |
+
+### Reclassés le 8 décembre 2026
+
+Une recherche menée pour le registre a trouvé un décodeur autonome, hors
+ffmpeg, à des codecs que les §3 et §4 classaient « ffmpeg seulement » ou
+« sans implémentation libre ». Les licences ont été relevées sur les dépôts ;
+la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
+à confirmer avant publication. Aucun n'a encore été construit ici.
+
+| Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
+|---|---|---|---|---|
+| **Smacker** (vidéo et audio) | `libsmacker` | LGPL-2.1 | aucun connu | ne décode pas Bink Audio |
+| **Hap, Hap Alpha, Hap Q** | `Vidvox/hap` + Snappy | BSD-2 | brevets S3TC expirés | maillon derrière `isobmff` ; le DXT est déjà décodé par `bcdec` |
+| **CineForm / VC-5** | `gopro/cineform-sdk` | Apache-2.0 ou MIT | royalty-free | SSE2 → émulation SSE d'emscripten ; threads derrière `_THREADED` (`Codec/config.h`), à couper |
+| **JPEG XS** | `SVT-JPEG-XS` ≥ 0.10.0 (déjà en submodule) | BSD-2-Clause-Patent | licence-required | le blocage SIMD est levé en amont (chemins C portables) ; reste le pool de threads du décodeur, voir `FORMATS_STATUS.md` §4 |
+| **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
+| **MPEG-H 3D Audio** | `mpeghdec` (Fraunhofer) | licence FDK, pas OSI | licence-required | `rfmhas` est déjà dans le solveur : maillon derrière `isobmff` |
+| **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
+| **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
+| **G.722** | `sippy/libg722` | quasi domaine public | expirés | exact au bit à 64/56/48 kbit/s |
+| **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
+| **ADX, HCA, VAG**, DSP, et des centaines de formats de jeux | `vgmstream` | ISC | à revoir format par format | build emscripten documenté ; `USE_FFMPEG=OFF` garde les décodeurs natifs |
+| **ATRAC9** | `LibAtrac9` | MIT | under-review (Sony) | aussi accessible à travers `vgmstream` |
+| **Lyra / Lyra V2** | `google/lyra` | Apache-2.0 | royalty-free | **déconseillé** : TFLite et Bazel, aucune activité depuis 2024 |
+
+Deux entrées du §4 n'étaient pas des codecs à part : **SBC XQ** et
+**FastStream** sont du SBC avec d'autres paramètres (bitpool élevé en double
+canal pour le premier, configuration fixe pour le second). `libsbc` les décode
+déjà, sans test dédié.
 
 ### VC-2 profil HQ : ce qui bloque vraiment
 
@@ -511,19 +549,20 @@ Corrigé dans `third_parties/ffmpeg.patch`.
 ## 3. Non supporté : décodeur libre uniquement dans ffmpeg
 
 Écarté par la règle en tête de document. La liste est longue ; voici ce qu'elle
-recouvre, par familles.
+recouvre, par familles. Smacker, CineForm, LCEVC, G.722, G.729 A/B, ADX, HCA,
+VAG et ATRAC9 en sont sortis le 8 décembre 2026 : voir le §2.
 
 - **Audio sans perte** : ALS, SLS, DST, OSQ, Shorten, RKAU, WMA Lossless,
   Dolby TrueHD / MLP, DTS-HD MA, ATRAC Advanced Lossless, RealAudio Lossless.
-- **Audio avec perte** : WMA, RealAudio (Cook, VSELP, LD-CELP), ATRAC 1/3/9,
+- **Audio avec perte** : WMA, RealAudio (Cook, VSELP, LD-CELP), ATRAC 1/3,
   TwinVQ, QDesign, Voxware, Truespeech, Nellymoser, Siren 7, Dolby E,
-  SMPTE 302M, MS-ADPCM, G.722.x, G.723.1, G.728, G.729x, EVRC, QCELP,
-  Bink Audio, Smacker Audio, XMA, ADX, HCA, VAG, ATRAC9, FADPCM.
+  SMPTE 302M, MS-ADPCM, G.722.1, G.723.1, G.728, G.729.1, EVRC, QCELP,
+  Bink Audio, XMA, FADPCM.
 - **Vidéo avec perte** : VC-1, WMV, RealVideo 1 à 11, Indeo 2/3/4/5, Cinepak,
-  Sorenson, MS Video 1, On2 VP3 à VP7, Bink, Smacker, Mobiclip, MotionPixels,
-  CDXL, DXA, Photo CD, Apple RPZA, ProRes, ProRes RAW, DNxHD/VC-3, CineForm,
+  Sorenson, MS Video 1, On2 VP3 à VP7, Bink, Mobiclip, MotionPixels,
+  CDXL, DXA, Photo CD, Apple RPZA, ProRes, ProRes RAW, DNxHD/VC-3,
   Grass Valley HQ, SpeedHQ, Pixlet, Apple Intermediate, AVC-Intra, NotchLC,
-  Cintel RAW, GoToMeeting, VMnc, TSCC, ScreenPressor, IMM4/5/6, AVS1-P2, LCEVC.
+  Cintel RAW, GoToMeeting, VMnc, TSCC, ScreenPressor, IMM4/5/6, AVS1-P2.
 - **Vidéo sans perte** : Huffyuv, Lagarith, MagicYUV, FFV1, Snow, ZMBV, MSRLE,
   QuickTime RLE, CorePNG, Dxtory, Fraps, SheerVideo, VBLE, ZeroCodec, LOCO,
   AASC, Flash Screen Video, CamStudio, innoHeim, ScreenPresso.
@@ -533,20 +572,21 @@ sous-ensemble ffmpeg ciblé, comme il le fait déjà pour quelques cas précis.
 
 ## 4. Non supporté : aucune implémentation libre
 
-Rien à intégrer, quelle que soit la politique sur ffmpeg.
+Rien à intégrer, quelle que soit la politique sur ffmpeg. aptX et aptX HD,
+LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
+8 décembre 2026 (voir le §2), SBC XQ et FastStream aussi (profils de SBC).
 
-- **Bluetooth propriétaire** : aptX et ses variantes, LDAC, LHDC, LLAC, UAT,
-  MQair, SBC XQ, FastStream, les codecs Samsung.
-- **Neuronaux** : Lyra et Lyra V2, Satin, EnCodec, WavTokenizer, AIVC,
+- **Bluetooth propriétaire** : aptX Adaptive et aptX Low Latency, LHDC, LLAC,
+  UAT, MQair, les codecs Samsung.
+- **Neuronaux** : Satin, EnCodec, WavTokenizer, AIVC,
   Deep Render, MPAI-EVC, MPAI-EEV.
 - **Voix militaire et radio professionnelle** : MELPe (STANAG-4591), MELP,
   NVOC, RALCWI, TWELP, AMBE et AMBE+2 (seul `mbelib` existe, à la légalité
   discutée), TETRA ACELP, TETRAPOL RPCELP.
 - **Téléphonie mobile 2G/3G** : GSM Half Rate, EFR, IS-96A, IS-127, IS-733,
   IS-85, IS-641, PDC-FR/HR/EFR, AMR-WB+, EVS, SMV, VMR-WB.
-- **Diffusion et cinéma** : Dolby AC-4, MPEG-H 3D Audio, XAVC, AVC-Ultra,
-  VC-5, VC-6, JPEG XS, ArriRaw, Blackmagic RAW, Sony X-OCN, CinemaDNG,
-  TICO RAW, Hap, DXV, RemoteFX, DSC et VDC-M.
+- **Diffusion et cinéma** : Dolby AC-4, XAVC, AVC-Ultra, VC-6, ArriRaw,
+  Blackmagic RAW, Sony X-OCN, CinemaDNG, TICO RAW, DXV, RemoteFX, DSC et VDC-M.
 - **Anciens ou abandonnés** : OptimFROG, TAK, LA, LPAC, LTAC, mp3HD, BFDLAC,
   L2HC, PASC, NICAM, HILN, BSAC, Perceptual Audio Coder, ICER, CPC,
   compression fractale.
@@ -566,18 +606,19 @@ Rien à intégrer, quelle que soit la politique sur ffmpeg.
 | | Codecs |
 |---|---|
 | Supportés | ~61 |
-| Adressables, bibliothèque autonome existante | ~2 (§2) |
-| Libres mais seulement dans ffmpeg | ~200 (§3) |
-| Sans implémentation libre | ~90 (§4) |
+| Adressables, bibliothèque autonome existante | ~20 (§2, dont 19 reclassés le 8 décembre 2026) |
+| Libres mais seulement dans ffmpeg | ~190 (§3) |
+| Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
 
 Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **Codec 2**, **AVS3**, **AVS2**, **MPEG-5 EVC**, **Ut Video**, **Dirac**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
-**SILK**, **iSAC**, **FFV1** et **G.726**. Il ne reste du §2 que **VC-2 profil
-HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute de
-toute implémentation libre.
+**SILK**, **iSAC**, **FFV1** et **G.726**. Il ne restait alors du §2 que **VC-2
+profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
+de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
+l'allonger.
 
 **Le chemin WAV de `rfpcm` reste cassé**, et c'est ce qui a fait passer G.711
 par le `.au`. L'état exact, après diagnostic :

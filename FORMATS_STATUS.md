@@ -1,7 +1,7 @@
 # TODO : explorer les liens suivants : https://en.wikipedia.org/wiki/List_of_codecs et https://en.wikipedia.org/wiki/Lossy_compression
 # Couverture des formats de https://en.wikipedia.org/wiki/List_of_file_formats
 
-État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM). Périmètre : les quatre sections médias de la page —
+État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5). Périmètre : les quatre sections médias de la page —
 **Raster graphics** (102 entrées), **Sound and music** (92), **Video** (45) et
 **Document** (87), soit 326 entrées. Le reste de la page (archives, bases de
 données, polices, exécutables, CAO, SIG, code source…) sort du domaine d'un
@@ -14,7 +14,7 @@ test le vérifie.
 
 ## 1. Supporté aujourd'hui
 
-**Image** — PNG, JPEG, JPEG 2000, JPEG XL, BMP/DIB, TIFF, GIF (image et
+**Image** — PNG, JPEG, JPEG 2000 (et HTJ2K, partie 15), JPEG XL, BMP/DIB, TIFF, GIF (image et
 animation), WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
 FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
@@ -45,7 +45,8 @@ Décoder les couches XT demanderait `libjpeg-xt` lui-même (voir §3).
 
 **Audio** — WAV/PCM, AIFF, FLAC, MP1/MP2/MP3, AC-3, AAC, Vorbis, Opus, MIDI,
 MOD/XM/S3M/IT (plus ~90 formats tracker via libxmp), WavPack, AMR-NB/WB,
-Musepack, DTS, Monkey's Audio.
+Musepack, DTS, Monkey's Audio, et depuis le 8 décembre 2026 VOC, 8SVX, W64,
+RF64, NIST SPHERE, IRCAM, AVR, PAF, XI et CAF (`libsndfile`).
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
@@ -63,6 +64,9 @@ bibliothèque. Ce sont les cas les plus proches d'aboutir.
 | DjVu | `libdjvu` (DjVuLibre) | DjVuLibre décode dans un thread de fond et n'a pas de mode sans thread (`GThreads.h` : « Libdjvu requires thread support »). Les side modules sont mono-thread : `ddjvu_document_decoding_done()` n'est jamais vrai, la page se fige. |
 | XPS, OpenXPS, CBZ, EPUB, FB2, MOBI | `libmupdf` (MuPDF) | `fz_try`/`fz_catch` repose sur `setjmp`/`longjmp`. En SjLj JavaScript le module importe des trampolines `invoke_*` que le solveur n'exporte pas ; en SjLj WebAssembly il importe le tag `__c_longjmp`, absent lui aussi → `LinkError: tag import requires a WebAssembly.Tag`. |
 | NSF, GBS, SPC, VGM, AY, GYM, HES, KSS, SAP | `libgme` (game-music-emu) | Le `.wasm` est bien téléchargé mais `gmedec` ne s'enregistre jamais dans le graphe. Piste : un constructeur statique C++ qui échoue avant la chaîne d'enregistrement. |
+
+Pour CBZ, CBR et CB7, une voie évite MuPDF : `unarr` (LGPL-3.0) pour ouvrir
+l'archive, puis les décodeurs d'image déjà publiés pour les pages.
 
 **Débloquer les deux premiers relève du solveur** : le reconstruire avec
 l'ensemble des signatures `invoke_*` (ou en SjLj WebAssembly), et avec
@@ -101,9 +105,13 @@ du travail balisé.
 | APNG | libpng + le patch APNG |
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
 | NITF | `nitro` — **construit mais inutilisable** : coda-oss refuse une cible 32 bits (`Unexpected Pointer Size: 4 Bytes`) |
-| JPEG XS | `SVT-JPEG-XS` — **construit mais inutilisable** : intrinsèques x86 SSE4/AVX2 compilées sans condition |
+| JPEG XS | `SVT-JPEG-XS` — le submodule (96f8f06) compile ses intrinsèques x86 SSE4/AVX2 sans condition, mais **la v0.10.0 (30 octobre 2026) lève ce blocage** : sur un processeur inconnu, le CMake amont se replie sur les chemins C portables. Reste le décodeur, qui répartit son travail sur trois étages de threads (`DecHandle.c:346-354`) : c'est le piège de `davs2`, il faudra un patch qui exécute le travail sur place (limite 4 d'`AGENTS.md`). Brevets : licence-required |
 | WMA, RealAudio | codecs de Rockbox — vrai portage, ils s'appuient sur l'API codec de Rockbox |
-| Shorten, DSD (DSF/DFF) | implémentations éparses, à évaluer |
+| DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
+| Shorten | implémentations éparses, à évaluer |
+| Smacker (SMK) | `libsmacker` (LGPL-2.1), vidéo et audio |
+| BRSTM, BCSTM/BFSTM, AST, CWAV/BCWAV, ADX, HCA, VAG… | `vgmstream` (ISC) : des centaines de formats de jeux vidéo, build emscripten documenté, `USE_FFMPEG=OFF` pour s'en tenir aux décodeurs natifs |
+| VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut (limite 8 d'`AGENTS.md`). Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
 
 ---
 
@@ -118,11 +126,12 @@ PDN (Paint.NET), procreate, PXM (Pixelmator), PXZ (Pixlr), QFX, MAX (PaperPort),
 PI2 (Portrait Innovations), EGT, C4 (JEDMICS), CIT, PX, SCT, CPL.
 
 **Audio** — OptimFROG (OFR/OFS/OFF), LA, RKAU, TAK, VQF (TwinVQ), OTS, DWD,
-SMP, MOD tracker exotiques non couverts par libxmp, AT3 (ATRAC3), BRSTM, AST, AW,
-CWAV/BCWAV, QAU, PSF, THD (Dolby TrueHD, ffmpeg uniquement), WMA et RealAudio
-(voir §4), SWA, VOX, VOC, GSM, MPC déjà couvert.
+SMP, MOD tracker exotiques non couverts par libxmp, AT3 (ATRAC3), AW, QAU, PSF,
+THD (Dolby TrueHD, ffmpeg uniquement), WMA et RealAudio (voir §4), SWA, GSM,
+MPC déjà couvert. BRSTM, AST, CWAV/BCWAV et VOX sont passés au §4 le
+8 décembre 2026, VOC au §1 (`libsndfile`).
 
-**Vidéo** — Bink (BIK/BK2), Smacker (SMK), RealVideo (RM/RMVB), WMV/VC-1, NSV,
+**Vidéo** — Bink (BIK/BK2), RealVideo (RM/RMVB), WMV/VC-1, NSV,
 Indeo, Cinepak, THP (Nintendo), ROQ, STR (PlayStation), BRAW (Blackmagic), DVR-MS,
 WTV, GMV, NOA, CAM, DAT, AVCHD (conteneur propriétaire).
 
@@ -154,11 +163,11 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~122 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~132 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 7 (§2) |
 | Bibliothèque prête, filtre à écrire | 3 (§3) |
-| Décodeur libre existant, à intégrer | ~12 (§4) |
-| Sans implémentation libre | ~60 (§5) |
+| Décodeur libre existant, à intégrer | ~13 (§4) |
+| Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
 
 Le prochain gain le plus important n'est pas un format mais **le solveur** :
