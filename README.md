@@ -24,7 +24,7 @@ Filters to build are on src/filters.
 A page does not have to host the solver and the accessors itself:
 
 ```html
-<img is="universal-img_1" src="photo.jxl" using="mm_solver_1.0.8" with="libjxl_1"
+<img is="universal-img_1" src="photo.jxl" using="mm_solver_1.0.9" with="libjxl_1"
      registry="https://registry.bevara.ddns.net">
 <script src="https://registry.bevara.ddns.net/accessors/universal-img_1.js"></script>
 ```
