@@ -217,7 +217,7 @@ n'exporte aucune fonction mathématique simple précision, donc `codec2_stubs.c`
 fait passer `cosf`/`sinf`/`expf` par leurs versions double, ce qui est *plus*
 précis que le chemin natif, pas moins.
 
-Deux points notés en chemin. **TTA lève un point qu'`AGENTS.md` listait comme
+Deux points notés en chemin. **TTA lève un point qui restait
 non résolu** : son API C est bien un singleton, et le filtre refuse une seconde
 instance simultanée plutôt que de laisser corrompre la première. Et **libtta
 utilise `setjmp`** : le module importe quatre trampolines `invoke_*`, tous
@@ -289,7 +289,7 @@ retombe sur les 15 im/s de la recommandation.
 
 **H.264** avait un filtre dans l'arbre, `h264bsd`, qui n'avait jamais produit
 d'image : son pid de sortie était commenté. Réécrit en maillon sur un pid AVC
-déjà cadré — c'est la sixième limite de `AGENTS.md`, le graphe se résout au
+déjà cadré : le graphe se résout au
 `configure_pid` et un décodeur qui n'annonce sa géométrie qu'après est
 court-circuité par `mp4mx`. Profil Constrained Baseline uniquement, ce qui est
 le périmètre de h264bsd et non une limite du portage.
@@ -457,8 +457,8 @@ tous dans `utvideo.patch` :
 Deux détails de liaison méritent d'être notés parce qu'ils ne se voyaient pas
 avec le contrôle habituel des symboles `env` : `_ZN11CDummyCodec11m_utvfCodecE`
 et `fdLogSock` manquaient en **`GOT.mem`**, et seul le contrôle élargi aux
-imports `GOT.mem`/`GOT.func` les fait apparaître — ce qu'`AGENTS.md` §4 dit
-déjà, et qui reste facile à oublier. Par ailleurs, la majorité des symboles
+imports `GOT.mem`/`GOT.func` les fait apparaître — un contrôle facile à
+oublier. Par ailleurs, la majorité des symboles
 d'Ut Video sont des instanciations de patrons, donc **faibles** : le module les
 importe *et* les exporte, et le loader les résout depuis le module lui-même.
 Les compter comme manquants donne une cinquantaine de fausses alertes.
@@ -564,7 +564,8 @@ SDK de GoPro lui-même (`gopro/cineform-sdk`, Apache-2.0 ou MIT), moitié décod
 seulement, sortie RG48 arrondie à 8 bits ici, alpha abandonné.
 
 Le SDK confie son travail à des pools de threads (message START, puis attente)
-— la limite 4 d'`AGENTS.md`, troisième bibliothèque à pool sur quatre.
+— or un side module n'a pas de threads ; troisième bibliothèque à pool sur
+quatre.
 `_THREADED=0` ne compile plus en amont. `cineform.patch` ajoute
 `CFHD_INLINE_POOL`, posé sous `__EMSCRIPTEN__` : envoyer START exécute la
 procédure du pool sur le thread appelant, qui prend le message, traite toutes
@@ -619,8 +620,8 @@ première trame).
 L'API de la bibliothèque fait toujours tourner ses trois étages (en-tête et
 découpe des tranches, tranches, recollement des tranches et transformée de
 couleur) sur des threads, qui ne démarrent pas dans un side module :
-`get_frame` attendrait indéfiniment — limite 4 d'`AGENTS.md`, quatrième
-bibliothèque à pool sur cinq. Plutôt que de patcher le pool,
+`get_frame` attendrait indéfiniment — quatrième bibliothèque à pool sur
+cinq. Plutôt que de patcher le pool,
 `svt-jpeg-xs.patch` ajoute un décodeur synchrone (`DecSync.c`,
 `svt_jpeg_xs_sync_decoder_open/decode/close`) qui appelle les mêmes fonctions
 internes dans l'ordre sur le thread appelant, le recollement des tranches fait
@@ -709,8 +710,7 @@ quel — `-DNDEBUG` retire ses `assert()`, et `perror`, `strerror` et `exit`,
 qui ne servent que sur ses chemins d'erreur, sont définis dans le filtre, qui
 se charge alors sous tous les solveurs. Le filtre prend le fichier entier et
 travaille comme un démultiplexeur : il crée ses pids après avoir lu l'en-tête,
-donc avec la taille de l'image quand le graphe se résout (limite 6
-d'`AGENTS.md`), puis donne une image par appel — RGB, palette appliquée,
+donc avec la taille de l'image quand le graphe se résout, puis donne une image par appel — RGB, palette appliquée,
 Y-double et Y-interlace développés comme les montre le lecteur de RAD (ligne
 répétée, ou ligne noire entre deux lignes stockées) — et la première piste de
 son en s16. La « ring frame » de fin de certains fichiers, delta de retour vers
@@ -765,7 +765,7 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
-| **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
+| **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut, la page ne sachant pas passer d'argument de filtre ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
 | **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
 | **ATRAC9** | `LibAtrac9` | MIT | under-review (Sony) | déjà compilé dans `libvgmstream`, mais sans signal de test pour le vérifier |

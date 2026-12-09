@@ -94,7 +94,7 @@ filtre. C'est le travail le plus rentable de la liste.
 |---|---|---|
 | Speex | `speex` | **le plus proche d'aboutir** : `oggdmx` démuxe déjà les `.spx` et sort un pid `GF_CODECID_SPEEX`, il ne manque donc que le décodeur en bout de chaîne, pas la couche Ogg. Il faut en revanche produire un signal de test : `test_signals/SPX/` n'existe pas encore |
 | TTA | `libtta` | API C à callbacks portée par un contexte unique, à faire correspondre à une instance de filtre par pid ; pas de signal de test non plus |
-| JPEG XT (couches d'extension) | `libjpeg-xt` | la couche de base est déjà lue par `libjpeg` (voir §1) ; décoder les couches HDR/résiduelles demande la bibliothèque, qui utilise `setjmp` — voir la limite 2 d'AGENTS.md |
+| JPEG XT (couches d'extension) | `libjpeg-xt` | la couche de base est déjà lue par `libjpeg` (voir §1) ; décoder les couches HDR/résiduelles demande la bibliothèque, qui utilise `setjmp`, utilisable seulement dans les limites des trampolines `invoke_*` qu'exporte le solveur |
 
 Les six autres lignes de ce tableau ont été traitées : JPEG XR, PGF, PSD et XCF
 ont désormais leur filtre, MSP passe par `librecoil`, et PCX/TGA/SGI/PNM/XBM
@@ -119,7 +119,7 @@ du travail balisé.
 | WMA, RealAudio | codecs de Rockbox — vrai portage, ils s'appuient sur l'API codec de Rockbox |
 | DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
-| VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut (limite 8 d'`AGENTS.md`). Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
+| VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut, la page ne sachant pas passer d'argument de filtre. Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
 
 ---
 

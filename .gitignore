@@ -19,3 +19,11 @@ bench/certs/
 bench/vendor/
 config.log
 opencode.json
+
+# Local working files, not part of the repository
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.opencode/
+.aider*
