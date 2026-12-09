@@ -262,7 +262,8 @@ de plus de 1** (moyenne 0,016) — l'arrondi flottant du build wasm.
 **Motion JPEG**, **Motion JPEG 2000**, **AVS2**, **AVS3**, **MPEG-5 EVC**,
 **Ut Video**, **Dirac**, **FFV1**, **Hap** (Hap, Hap Alpha, Hap Q, Hap Q Alpha,
 Hap Alpha-only), **CineForm** (VC-5 : YUV 4:2:2, RGB 4:4:4, RGBA 4:4:4:4) et
-**JPEG XS** (YUV 4:2:0/4:2:2/4:4:4, RGB par RCT, alpha, 8 à 16 bits).
+**JPEG XS** (YUV 4:2:0/4:2:2/4:4:4, RGB par RCT, alpha, 8 à 16 bits) et
+**LCEVC** (couche d'amélioration sur une base H.264 ou HEVC).
 
 **Motion JPEG** et **Motion JPEG 2000** n'ont demandé aucun décodeur : chaque
 trame est une image complète, donc `libjpeg` et `openjpeg` conviennent tels
@@ -649,6 +650,55 @@ deux PNG de la voie image sont le RGB24 natif à l'octet près, et le mp4 de la
 chaîne vidéo se décode en exactement les images du décodage natif passé par
 `rgbyuv` puis par le libx264 d'ffmpeg réglé comme le filtre `libx264`.
 
+**LCEVC** (`liblcevc`, filtre `lcevcdec`, 8 décembre 2026, MPEG-5 Part 2) n'est
+pas un codec complet mais une couche d'amélioration : des résidus, portés dans
+des SEI (T.35, type 4) ou des NAL LCEVC d'un flux H.264 ou HEVC, qui
+reconstruisent à partir de l'image de base une image deux fois plus grande (ou
+plus fine). Décodeur : `LCEVCdec` 4.3.2 de V-Nova (BSD-3-Clause-Clear, sans
+licence de brevet). La base est décodée par un sous-ensemble ffmpeg réduit aux
+décodeurs `h264` et `hevc`, sur un thread : c'est le seul usage d'ffmpeg du
+filtre, comme décodeur de base de la bibliothèque, ainsi que le fait le plugin
+ffmpeg de V-Nova. Le filtre est un maillon derrière `isobmff` sur le pid
+AVC/HEVC : il extrait la couche des NAL
+(`LCEVC_extractAndRemoveEnhancementFromNAL`), décode la base, passe les deux à
+LCEVCdec et sort du YUV 4:2:0 8 bits ; un flux sans couche LCEVC sort mis à
+l'échelle par la bibliothèque, son comportement par défaut.
+
+Trois adaptations (`third_parties/LCEVCdec.patch`) : l'option
+`VN_SDK_WASM_WRAPPER`, parce que sous emscripten le `CMakeLists.txt` amont ne
+construit que son wrapper JavaScript et pas l'API C ; `-pthread` et
+`-msimd128 -mavx` réservés aux builds qui les demandent ; et le répartiteur
+d'événements, seul thread que `VN_SDK_THREADING=OFF` laissait démarrer, qui
+appelle désormais ses gestionnaires sur place. Le décodage des résidus demande
+plus de 256 Ko de pile (avec les 64 Ko par défaut d'emscripten, il plante dans
+`ldeDecodeEnhancement`) ; les solveurs en ont 5 Mo. Imports : `aligned_alloc`
+et `__cxa_throw` sont définis dans le filtre, le reste vient de
+`mm_solver_1.0.2` et suivants ; le solveur minimal n'a ni les mutex ni les
+fonctions mathématiques dont la bibliothèque a besoin.
+
+La taille de sortie n'est connue qu'au premier décodage (la couche peut doubler
+une dimension, les deux ou aucune) : `configure_pid` annonce le double de la
+base, corrigé avant le premier paquet. Cette reconfiguration a révélé un défaut
+du filtre `libx264` : `gf_pixel_get_size_info` conserve un pas de ligne non
+nul, si bien que celui de la première configuration survivait et que chaque
+image était refusée (« Input picture width is greater than stride »).
+`enc_x264.c` recalcule désormais le pas à chaque configuration, et les 43 tests
+vidéo qui passent par `libx264` restent verts.
+
+Signaux (`test_signals/tools/gen_lcevc_samples.sh`) : trois réencodages par
+V-Nova d'*El Fuente* de Netflix (Open Content, CC BY 4.0), tirés de l'archive
+de test publique de LCEVCdec et mis en MP4 par MP4Box — HEVC 640×360 → 1280×720,
+HEVC 320×180 → 1280×720 (amélioration ×4) et AVC 4:2:2 10 bits 640×360 →
+1280×720. Vérification (`check_lcevc_samples.py`) : le build sans threads rend
+**les mêmes images** que le build amont d'origine ; les MD5 publiés par V-Nova
+pour ses flux AVSync sont retrouvés en natif comme en wasm (ces flux, sans
+licence déclarée, ne sont pas publiés) ; le wasm est **identique** au natif sur
+cinq flux ; l'image améliorée gagne 4,7 à 5,9 dB de PSNR face à la source par
+rapport à la base mise à l'échelle en bicubique. Dans le navigateur, le mp4 de
+la chaîne se décode en exactement les images du décodage natif passé par le
+libx264 d'ffmpeg réglé comme le filtre `libx264`. Le 4:2:2 et le 10 bits sont
+ramenés en 4:2:0 8 bits par le filtre.
+
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG XS, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
@@ -678,7 +728,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
 | **Smacker** (vidéo et audio) | `libsmacker` | LGPL-2.1 | aucun connu | ne décode pas Bink Audio |
-| **LCEVC** | `LCEVCdec` (V-Nova) | BSD-3-Clause-Clear, sans licence de brevet | licence-required | couche d'amélioration sur une base AVC/HEVC : le plus lourd de la liste |
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
 | **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
@@ -788,8 +837,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~68 |
-| Adressables, bibliothèque autonome existante | ~14 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap, CineForm et JPEG XS faits depuis) |
+| Supportés | ~69 |
+| Adressables, bibliothèque autonome existante | ~13 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap, CineForm, JPEG XS et LCEVC faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -799,7 +848,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
 **SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
-**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm** et **JPEG XS**. Il ne restait alors du §2 que **VC-2
+**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm**, **JPEG XS** et **LCEVC**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
