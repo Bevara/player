@@ -56,7 +56,11 @@ ou Speex ne sont pas couverts). Les sept cités sont vérifiés à l'échantillo
 près ; HCA, ATRAC9, BCSTM/BFSTM et CWAV sont compilés mais sans signal de test.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
-et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
+**Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
+
+Smacker (`libsmacker`, 9 décembre 2026) : images et son **identiques à l'octet**
+à ceux des décodeurs Smacker d'ffmpeg, sur des fichiers de jeux encodés par RAD
+comme sur les signaux générés. Voir `CODECS_STATUS.md`.
 
 ---
 
@@ -115,7 +119,6 @@ du travail balisé.
 | WMA, RealAudio | codecs de Rockbox — vrai portage, ils s'appuient sur l'API codec de Rockbox |
 | DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
-| Smacker (SMK) | `libsmacker` (LGPL-2.1), vidéo et audio |
 | VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut (limite 8 d'`AGENTS.md`). Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
 
 ---
@@ -169,10 +172,10 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~133 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~134 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 7 (§2) |
 | Bibliothèque prête, filtre à écrire | 3 (§3) |
-| Décodeur libre existant, à intégrer | ~12 (§4) |
+| Décodeur libre existant, à intégrer | ~11 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
 

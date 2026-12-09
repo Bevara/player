@@ -261,9 +261,10 @@ de plus de 1** (moyenne 0,016) — l'arrondi flottant du build wasm.
 (Xvid), H.264/AVC, H.265/HEVC, H.266/VVC, AV1, VP8, VP9, Theora,
 **Motion JPEG**, **Motion JPEG 2000**, **AVS2**, **AVS3**, **MPEG-5 EVC**,
 **Ut Video**, **Dirac**, **FFV1**, **Hap** (Hap, Hap Alpha, Hap Q, Hap Q Alpha,
-Hap Alpha-only), **CineForm** (VC-5 : YUV 4:2:2, RGB 4:4:4, RGBA 4:4:4:4) et
-**JPEG XS** (YUV 4:2:0/4:2:2/4:4:4, RGB par RCT, alpha, 8 à 16 bits) et
-**LCEVC** (couche d'amélioration sur une base H.264 ou HEVC).
+Hap Alpha-only), **CineForm** (VC-5 : YUV 4:2:2, RGB 4:4:4, RGBA 4:4:4:4),
+**JPEG XS** (YUV 4:2:0/4:2:2/4:4:4, RGB par RCT, alpha, 8 à 16 bits),
+**LCEVC** (couche d'amélioration sur une base H.264 ou HEVC) et **Smacker**
+(SMK2 et SMK4, son brut ou DPCM).
 
 **Motion JPEG** et **Motion JPEG 2000** n'ont demandé aucun décodeur : chaque
 trame est une image complète, donc `libjpeg` et `openjpeg` conviennent tels
@@ -699,6 +700,49 @@ la chaîne se décode en exactement les images du décodage natif passé par le
 libx264 d'ffmpeg réglé comme le filtre `libx264`. Le 4:2:2 et le 10 bits sont
 ramenés en 4:2:0 8 bits par le filtre.
 
+**Smacker** (`libsmacker`, filtre `smkdec`, 9 décembre 2026) est la vidéo des
+cinématiques de jeux des années 1990 (RAD Game Tools) : images en 256 couleurs
+codées par blocs 4×4 avec quatre arbres de Huffman, palette qui change d'une
+image à l'autre, jusqu'à sept pistes de son brut ou DPCM. Décodeur :
+`libsmacker` de Greg Kennedy (LGPL-2.1-or-later), un seul fichier C compilé tel
+quel — `-DNDEBUG` retire ses `assert()`, et `perror`, `strerror` et `exit`,
+qui ne servent que sur ses chemins d'erreur, sont définis dans le filtre, qui
+se charge alors sous tous les solveurs. Le filtre prend le fichier entier et
+travaille comme un démultiplexeur : il crée ses pids après avoir lu l'en-tête,
+donc avec la taille de l'image quand le graphe se résout (limite 6
+d'`AGENTS.md`), puis donne une image par appel — RGB, palette appliquée,
+Y-double et Y-interlace développés comme les montre le lecteur de RAD (ligne
+répétée, ou ligne noire entre deux lignes stockées) — et la première piste de
+son en s16. La « ring frame » de fin de certains fichiers, delta de retour vers
+la première image pour boucler, n'est pas jouée. Le rythme est réglé sur la
+seule vidéo : les encodeurs de jeux mettent environ une seconde de son dans la
+première image, et attendre aussi le pid audio bloquait la segmentation du mode
+progressif.
+
+Il n'existe pas d'encodeur Smacker libre, et les `.smk` qu'on trouve viennent
+de jeux commerciaux sans licence : les signaux publiés sont écrits par un petit
+encodeur maison (`test_signals/tools/gen_smk_samples.py`), tiré du code de
+lecture de libsmacker — SMK2 320×240 à 25 i/s avec une palette réécrite par ses
+trois commandes et du DPCM 16 bits stéréo, SMK4 avec blocs doubles et demi-blocs
+en Y-interlace (son brut 8 bits mono) et en Y-double (DPCM 8 bits stéréo).
+Vérification (`check_smk_samples.py`) : le cœur du filtre en natif rend
+**exactement** le modèle de l'encodeur et **exactement** ce que donnent les
+décodeurs Smacker d'ffmpeg, images et son, sur ces trois fichiers et sur quatre
+fichiers de jeux encodés par RAD tirés de samples.ffmpeg.org (non publiés,
+jusqu'à 640×480 et 787 images, son DPCM 8 et 16 bits) ; un cinquième, tronqué,
+est refusé par les deux. ffmpeg ne développe pas Y-double / Y-interlace et joue
+la ring frame comme une image de plus : la vérification en tient compte. Le
+wasm est **identique** au natif ; dans le navigateur, le mp4 de la chaîne se
+décode en exactement les images du décodage natif passé par `rgbyuv` puis par
+le libx264 d'ffmpeg réglé comme le filtre `libx264`, et son PCM est le son
+natif. Bink audio, que libsmacker ne décode pas, laisse la vidéo sans son.
+
+En chemin, un défaut du player sans rapport avec Smacker : en mode
+`progressive` avec `libopusenc_1`, un son qui n'est pas à 48 kHz donne des
+segments placés à de mauvais instants (un FLV de 4 s en AAC 44,1 kHz s'étale
+jusqu'à 145 s, trous compris) ; le décodage du fichier entier, lui, est juste.
+La démo Smacker l'utilise donc sans `progressive`.
+
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG XS, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
@@ -727,7 +771,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
-| **Smacker** (vidéo et audio) | `libsmacker` | LGPL-2.1 | aucun connu | ne décode pas Bink Audio |
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut (limite 8 d'`AGENTS.md`) ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
 | **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
@@ -837,8 +880,8 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~69 |
-| Adressables, bibliothèque autonome existante | ~13 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap, CineForm, JPEG XS et LCEVC faits depuis) |
+| Supportés | ~70 |
+| Adressables, bibliothèque autonome existante | ~12 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap, CineForm, JPEG XS, LCEVC et Smacker faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
 | Hors périmètre | ~15 (§5) |
@@ -848,7 +891,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
 **SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
-**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm**, **JPEG XS** et **LCEVC**. Il ne restait alors du §2 que **VC-2
+**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm**, **JPEG XS**, **LCEVC** et **Smacker**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
