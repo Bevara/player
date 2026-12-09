@@ -737,12 +737,6 @@ décode en exactement les images du décodage natif passé par `rgbyuv` puis par
 le libx264 d'ffmpeg réglé comme le filtre `libx264`, et son PCM est le son
 natif. Bink audio, que libsmacker ne décode pas, laisse la vidéo sans son.
 
-En chemin, un défaut du player sans rapport avec Smacker : en mode
-`progressive` avec `libopusenc_1`, un son qui n'est pas à 48 kHz donne des
-segments placés à de mauvais instants (un FLV de 4 s en AAC 44,1 kHz s'étale
-jusqu'à 145 s, trous compris) ; le décodage du fichier entier, lui, est juste.
-La démo Smacker l'utilise donc sans `progressive`.
-
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG XS, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
