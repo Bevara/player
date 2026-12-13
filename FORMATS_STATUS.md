@@ -53,7 +53,9 @@ audio de jeux vidéo — BRSTM, ADX, VAG, AST, APM, ASF, TUN et quelques
 centaines d'autres extensions (`libvgmstream`, vgmstream avec ses seuls
 décodeurs intégrés : les formats qui passent par mpg123, Vorbis, FFmpeg, CELT
 ou Speex ne sont pas couverts). Les sept cités sont vérifiés à l'échantillon
-près ; HCA, ATRAC9, BCSTM/BFSTM et CWAV sont compilés mais sans signal de test.
+près, ATRAC9 (`.at9`, depuis le 13 décembre 2026) contre le décodeur d'ffmpeg,
+hors extension de bande (BEX) ; HCA, BCSTM/BFSTM et CWAV sont compilés mais
+sans signal de test.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.

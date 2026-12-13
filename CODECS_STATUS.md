@@ -129,7 +129,35 @@ ffmpeg n'est pas une référence pour ces trois-là : il prend l'échelle ADX te
 quelle (CRI ajoute 1), arrondit le PS-ADPCM vers zéro et omet la constante
 d'arrondi du DSP-ADPCM — 513, 81 et 29 LSB d'écart au maximum. Son ADX et son
 AUD Westwood ne sont pas des signaux utilisables : ils ne se décodent juste que
-chez lui. HCA, ATRAC9, G.719 et G.722.1 sont compilés mais non vérifiés.
+chez lui. HCA, G.719 et G.722.1 sont compilés mais non vérifiés.
+
+**ATRAC9** (13 décembre 2026, dans `libvgmstream`, sans changement du filtre).
+Aucun encodeur libre n'existe — seul `at9tool` de Sony en écrit — et aucun
+fichier réel n'était disponible : les quatre signaux viennent d'un petit
+encodeur écrit pour l'occasion, `test_signals/tools/gen_at9_samples.c`, bâti
+sur le cœur décodeur de vgmstream lui-même (son allocation de bits, son choix
+de codebooks, son IMDCT, dont l'analyse est l'inverse mesuré). Ils couvrent le
+mono, le stéréo avec intensité signée et le double mono ; 48, 24 et 12 kHz ; 1
+et 4 trames par superframe ; les huit modes de scalefactors, les quatre modes
+de gradient, la réutilisation des bandes, les deux jeux de codebooks Huffman,
+les coefficients bruts et fins. Le décodeur `atrac9` d'ffmpeg, écrit
+indépendamment, les lit **sans une erreur et aux mêmes valeurs à 0,15 près**
+sur l'échelle 16 bits, échantillon par échantillon — au signe près : sa sortie
+est l'opposée de celle de vgmstream, polarité inversée sur tout le flux. La
+sortie de la chaîne est identique à l'échantillon près au cœur de vgmstream
+compilé en natif, à condition de le compiler sans FMA (`-ffp-contract=off`),
+que WebAssembly n'a pas : avec, une quinzaine d'échantillons bougent d'1 LSB.
+
+Ce qui n'est **pas** vérifié, parce que les deux décodeurs divergent et
+qu'aucun fichier réel ne permet de trancher : l'extension de bande (BEX) ; un
+gradient plat (décalages égaux : `os_lo` chez l'un, `os_lo + 1` chez l'autre) ;
+le jeu de codebooks de la dernière QU quand son scalefactor dépasse le
+précédent de 2. Et ffmpeg a 6 là où vgmstream a 16 à l'indice 24 de la courbe
+de gradient, que toute rampe paire ou plus longue que 23 QUs atteint : la
+courbe étant croissante partout ailleurs, c'est très probablement une coquille
+d'ffmpeg. ffmpeg refuse aussi les superframes de 2 trames, que vgmstream lit.
+L'encodeur évite ces cas ; un vrai `.at9` d'`at9tool` reste à trouver pour
+couvrir le reste.
 
 **G.722** (`libg722`, filtre `g722dec`, 8 décembre 2026) lit le `.g722` brut,
 un octet par paire d'échantillons, sans en-tête : 64 kbit/s par défaut, la page
@@ -768,7 +796,6 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 | **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut, la page ne sachant pas passer d'argument de filtre ; projet en maintenance |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
 | **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
-| **ATRAC9** | `LibAtrac9` | MIT | under-review (Sony) | déjà compilé dans `libvgmstream`, mais sans signal de test pour le vérifier |
 | **Lyra / Lyra V2** | `google/lyra` | Apache-2.0 | royalty-free | **déconseillé** : TFLite et Bazel, aucune activité depuis 2024 |
 
 Deux entrées du §4 n'étaient pas des codecs à part : **SBC XQ** et
