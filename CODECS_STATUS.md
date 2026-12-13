@@ -195,6 +195,42 @@ exposants LSP, la longueur de bloc variable et les superframes à cheval
 attendent un vrai fichier encodé par Microsoft, publiable — ceux de
 samples.ffmpeg.org sont de la musique du commerce.
 
+**RealAudio AC-3** (`rmdmx`, filtre `rmdmx`, 13 décembre 2026) : un
+démultiplexeur RealMedia écrit pour l'occasion (`.ra`, `.rm`, `.rma`), sans
+bibliothèque. Il lit les blocs `.RMF`, `MDPR` (en-tête RealAudio `.ra4` et
+`.ra5`) et `DATA`, garde le premier flux audio dont le codec a un décodeur ici
+et l'émet sur un pid. Seul « dnet » en a un : de l'AC-3 aux octets échangés
+deux à deux, le RealAudio 5.1 et haut débit de Real. Le filtre remet les
+octets dans l'ordre et envoie un pid AC-3 non tramé : le reframer `rfac3` et
+le décodeur `a52dec` de `liba52` font le reste (`with="rmdmx_1;liba52_1"`).
+Déclarer `UNFRAMED` dans les caps de sortie compte : sans lui, le résolveur
+prévoit un chemin direct vers `a52dec`, puis en construit un second par
+`rfac3`, et laisse un `writegen` non connecté. Cook, ATRAC3, Sipro, AAC
+RealAudio et les codecs vocaux 14.4/28.8 sont reconnus et refusés avec un
+message.
+
+Trois signaux (`test_signals/tools/gen_ra_samples.sh`) écrits par
+l'encodeur AC-3 et le muxer RealMedia d'ffmpeg : 44,1 kHz stéréo, 32 kHz mono
+et 48 kHz 5.1 avec un signal différent sur chaque canal. La sortie de la
+chaîne est **identique à l'octet près** à celle de `liba52` sur les mêmes
+trames extraites en `.ac3` par ffmpeg, sur ces trois fichiers et sur quatre
+fichiers RealAudio plus longs (105 à 244 s), non publiés. Contre le décodeur
+AC-3 d'ffmpeg : mêmes fréquence, canaux et longueur ; 3 LSB d'écart en mono,
+23 en 5.1, 59 en stéréo sur les quelques blocs à transformée courte, où les
+deux décodeurs restent aussi proches de la source (35,0 contre 35,3 dB sur la
+pire trame) — `test_signals/tools/check_ra_samples.py`.
+
+Le signal 5.1 a révélé un défaut de **`liba52`**, antérieur : le filtre
+rendait les canaux dans l'ordre interne de la bibliothèque (LFE d'abord,
+centre entre gauche et droite) sous un masque de canaux GPAC qui en annonce
+un autre. Tout AC-3 multicanal en sortait avec ses canaux permutés. Corrigé
+dans `liba52` 1.0.10 (`a52dec_channel_map`) : chaque canal correspond désormais
+au même canal chez ffmpeg, sur ce signal comme sur les deux 5.1 Dolby de
+`test_signals/ac3/`. Sur ces deux vrais fichiers, l'écart avec ffmpeg reste de
+plusieurs centaines de LSB : ils portent une compression de dynamique (DRC),
+que les deux décodeurs appliquent par défaut mais pas de la même façon (sans
+DRC côté ffmpeg, l'écart dépasse 22 000).
+
 **G.722** (`libg722`, filtre `g722dec`, 8 décembre 2026) lit le `.g722` brut,
 un octet par paire d'échantillons, sans en-tête : 64 kbit/s par défaut, la page
 ne passant pas d'argument. Bibliothèque `sippy/libg722` (lignée CMU / Steve

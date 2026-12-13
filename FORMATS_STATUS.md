@@ -57,7 +57,9 @@ près, ATRAC9 (`.at9`, depuis le 13 décembre 2026) contre le décodeur d'ffmpeg
 hors extension de bande (BEX) ; HCA, BCSTM/BFSTM et CWAV sont compilés mais
 sans signal de test. WMA v1 et v2 (`.wma`, depuis le 13 décembre 2026,
 `libwma`, le libwma de Rockbox) à 1 ou 2 LSB du décodeur d'ffmpeg ; WMA Pro,
-Lossless et Voice non.
+Lossless et Voice non. RealAudio AC-3 (« dnet », `.ra`/`.rm`/`.rma`,
+depuis le 13 décembre 2026, `rmdmx` devant `liba52`), y compris en 5.1 ; les
+autres codecs RealAudio non.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
@@ -120,7 +122,7 @@ du travail balisé.
 | APNG | libpng + le patch APNG |
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
 | NITF | `nitro` — **construit mais inutilisable** : coda-oss refuse une cible 32 bits (`Unexpected Pointer Size: 4 Bytes`) |
-| RealAudio (Cook) | `libcook` + `librm` de Rockbox : comme pour WMA (passé au §1 le 13 décembre 2026), seule la colle de lecture appelle l'API codec de Rockbox, pas le cœur décodeur. Signal : `real/ra_cook.rm` de FATE, avec sa référence PCM |
+| RealAudio (Cook) | `libcook` de Rockbox : comme pour WMA (passé au §1 le 13 décembre 2026), seule la colle de lecture appelle l'API codec de Rockbox, pas le cœur décodeur. Le conteneur est déjà lu par `rmdmx` (RealAudio AC-3, 13 décembre 2026), qui reconnaît Cook ; il manque un signal publiable, aucun encodeur libre n'existant (`real/ra_cook.rm` de FATE, contenu et droits inconnus) |
 | DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
 | VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut, la page ne sachant pas passer d'argument de filtre. Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
