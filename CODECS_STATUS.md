@@ -159,6 +159,42 @@ d'ffmpeg. ffmpeg refuse aussi les superframes de 2 trames, que vgmstream lit.
 L'encodeur évite ces cas ; un vrai `.at9` d'`at9tool` reste à trouver pour
 couvrir le reste.
 
+**WMA v1 et v2** (`libwma`, filtre `wmadec`, 13 décembre 2026) : filtre
+fichier entier sur le libwma à virgule fixe de Rockbox, lui-même tiré du
+décodeur d'ffmpeg. Contrairement à ce qu'on croyait, ce n'est pas un portage :
+le cœur décodeur (`wmadeci.c`, la MDCT et la lecture de bits de `codecs/lib`)
+n'appelle jamais l'API codec de Rockbox, seule la colle de lecture (`wma.c`,
+`libasf/asf.c`) le fait. Elle n'est pas compilée : le filtre a son propre
+lecteur ASF (`wma_decode.c`, paquets à charge utile multiple ou compressée,
+objets média recomposés, superframes découpées au `block_align`), et
+`third_parties/rockbox-shim/` remplace les en-têtes de Rockbox. Le dépôt
+Rockbox (230 Mo) est cloné partiel à un commit fixé par
+`build_thirdparties.sh`. Licence : `wmafixed.c` et `mdct_lookup.c` sont écrits
+pour Rockbox sous **GPL-2.0-or-later**, donc le module entier l'est, comme
+`liba52`. Seuls les identifiants 0x160 et 0x161 sont lus : WMA Pro, Lossless
+et Voice sont d'autres codecs, refusés avec un message.
+
+Six signaux (`test_signals/tools/gen_wma_samples.sh`) écrits par les
+encodeurs wmav1/wmav2 d'ffmpeg : les deux versions, les trois tailles de MDCT
+(512, 1024, 2048), mono et stéréo, de 16 à 44,1 kHz. Le décodeur flottant
+d'ffmpeg donne les mêmes échantillons **à 1 LSB près** sur cinq fichiers, 2
+sur le sixième (v1 44,1 kHz), une fois la sortie de Rockbox reculée de deux
+trames : le délai du décodeur est gardé en tête, ASF ne portant aucun nombre
+d'échantillons à retirer. La sortie de la chaîne est identique au même code
+compilé en natif (`test_signals/tools/check_wma_samples.py`). Deux choses
+trouvées en route : la sortie de Rockbox a 29 bits fractionnaires et la
+polarité inversée par rapport à la source (le filtre la remet à l'endroit) ;
+et un bogue de Rockbox en WMA v1 à trames de 1024 échantillons (22,05 et
+32 kHz), où `sqrt(512)` tronqué à 22 baissait le niveau de 2,8 % (−0,24 dB) —
+corrigé par `third_parties/rockbox-wma.patch`, qui garde la racine en
+virgule fixe.
+
+Ce qui n'est **pas** couvert : l'encodeur d'ffmpeg n'écrit que des exposants
+codés en VLC, des blocs de longueur fixe et pas de réservoir de bits. Les
+exposants LSP, la longueur de bloc variable et les superframes à cheval
+attendent un vrai fichier encodé par Microsoft, publiable — ceux de
+samples.ffmpeg.org sont de la musique du commerce.
+
 **G.722** (`libg722`, filtre `g722dec`, 8 décembre 2026) lit le `.g722` brut,
 un octet par paire d'échantillons, sans en-tête : 64 kbit/s par défaut, la page
 ne passant pas d'argument. Bibliothèque `sippy/libg722` (lignée CMU / Steve
@@ -846,11 +882,12 @@ Corrigé dans `third_parties/ffmpeg.patch`.
 
 Écarté par la règle en tête de document. La liste est longue ; voici ce qu'elle
 recouvre, par familles. Smacker, CineForm, LCEVC, G.722, G.729 A/B, ADX, HCA,
-VAG et ATRAC9 en sont sortis le 8 décembre 2026 : voir le §2.
+VAG et ATRAC9 en sont sortis le 8 décembre 2026, WMA v1/v2 le 13 (par
+Rockbox) : voir le §2.
 
 - **Audio sans perte** : ALS, SLS, DST, OSQ, Shorten, RKAU, WMA Lossless,
   Dolby TrueHD / MLP, DTS-HD MA, ATRAC Advanced Lossless, RealAudio Lossless.
-- **Audio avec perte** : WMA, RealAudio (Cook, VSELP, LD-CELP), ATRAC 1/3,
+- **Audio avec perte** : WMA Pro et Voice, RealAudio (Cook, VSELP, LD-CELP), ATRAC 1/3,
   TwinVQ, QDesign, Voxware, Truespeech, Nellymoser, Siren 7, Dolby E,
   SMPTE 302M, MS-ADPCM, G.722.1, G.723.1, G.728, G.729.1, EVRC, QCELP,
   Bink Audio, XMA, FADPCM.

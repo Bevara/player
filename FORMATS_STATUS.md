@@ -55,7 +55,9 @@ décodeurs intégrés : les formats qui passent par mpg123, Vorbis, FFmpeg, CELT
 ou Speex ne sont pas couverts). Les sept cités sont vérifiés à l'échantillon
 près, ATRAC9 (`.at9`, depuis le 13 décembre 2026) contre le décodeur d'ffmpeg,
 hors extension de bande (BEX) ; HCA, BCSTM/BFSTM et CWAV sont compilés mais
-sans signal de test.
+sans signal de test. WMA v1 et v2 (`.wma`, depuis le 13 décembre 2026,
+`libwma`, le libwma de Rockbox) à 1 ou 2 LSB du décodeur d'ffmpeg ; WMA Pro,
+Lossless et Voice non.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
@@ -118,7 +120,7 @@ du travail balisé.
 | APNG | libpng + le patch APNG |
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
 | NITF | `nitro` — **construit mais inutilisable** : coda-oss refuse une cible 32 bits (`Unexpected Pointer Size: 4 Bytes`) |
-| WMA, RealAudio | codecs de Rockbox — vrai portage, ils s'appuient sur l'API codec de Rockbox |
+| RealAudio (Cook) | `libcook` + `librm` de Rockbox : comme pour WMA (passé au §1 le 13 décembre 2026), seule la colle de lecture appelle l'API codec de Rockbox, pas le cœur décodeur. Signal : `real/ra_cook.rm` de FATE, avec sa référence PCM |
 | DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
 | VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut, la page ne sachant pas passer d'argument de filtre. Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
@@ -137,7 +139,7 @@ PI2 (Portrait Innovations), EGT, C4 (JEDMICS), CIT, PX, SCT, CPL.
 
 **Audio** — OptimFROG (OFR/OFS/OFF), LA, RKAU, TAK, VQF (TwinVQ), OTS, DWD,
 SMP, MOD tracker exotiques non couverts par libxmp, AT3 (ATRAC3), AW, QAU, PSF,
-THD (Dolby TrueHD, ffmpeg uniquement), WMA et RealAudio (voir §4), SWA, GSM,
+THD (Dolby TrueHD, ffmpeg uniquement), RealAudio (voir §4), SWA, GSM,
 MPC déjà couvert. BRSTM, AST, CWAV/BCWAV et VOX sont passés au §4 le
 8 décembre 2026, VOC au §1 (`libsndfile`) ; BRSTM, AST et CWAV/BCWAV ont suivi
 au §1 le même jour (`libvgmstream`).
