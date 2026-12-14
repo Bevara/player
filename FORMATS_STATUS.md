@@ -1,7 +1,7 @@
 # TODO : explorer les liens suivants : https://en.wikipedia.org/wiki/List_of_codecs et https://en.wikipedia.org/wiki/Lossy_compression
 # Couverture des formats de https://en.wikipedia.org/wiki/List_of_file_formats
 
-État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5). Périmètre : les quatre sections médias de la page —
+État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR). Périmètre : les quatre sections médias de la page —
 **Raster graphics** (102 entrées), **Sound and music** (92), **Video** (45) et
 **Document** (87), soit 326 entrées. Le reste de la page (archives, bases de
 données, polices, exécutables, CAO, SIG, code source…) sort du domaine d'un
@@ -18,10 +18,10 @@ test le vérifie.
 animation), WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
 FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
-**PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**,
+**PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**, **OpenEXR**,
 RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF.
 
-Les dix formats en gras ont été ajoutés en dernier. Chacun est vérifié contre
+Les onze formats en gras ont été ajoutés en dernier. Chacun est vérifié contre
 une seconde implémentation, et l'écart mesuré est nul partout où le format le
 permet :
 
@@ -34,6 +34,37 @@ permet :
 | MSP | `librecoil` (RECOIL) | **0 octet d'écart** face à Pillow |
 | JPEG XS | `libjpegxs` (SVT-JPEG-XS) | sans perte : **0 octet d'écart** face à l'image source (`Freedom.png`) ; avec perte : plans identiques au décodeur d'origine à threads — pas d'autre décodeur que SVT. Voir `CODECS_STATUS.md` |
 | PCX, TGA, SGI, PNM, XBM | `simpleimg` (décodeurs écrits dans le dépôt) | 10 fichiers, **0 octet d'écart** face à Pillow — deux fois : en natif puis à travers le pipeline |
+| OpenEXR | `libexr` (OpenEXRCore 3.5.5) | 25 fichiers : valeurs linéaires **identiques** au décodeur d'ffmpeg sur tous ceux qu'il lit, sauf DWAA/DWAB (écart max 0,125, aussi proches de la source l'un que l'autre, et identiques à OpenEXR 3.3.2) ; conversion 8 bits **identique** à IEC 61966-2-1. Voir plus bas |
+
+**OpenEXR** (`libexr`, filtre `exrdec`, 14 décembre 2026) manquait sans
+qu'aucune ligne de ce document ne le dise. Le filtre repose sur OpenEXRCore,
+la bibliothèque C d'OpenEXR 3, construite sans threads ; il lit toutes les
+compressions (sans perte : RLE, ZIPS, ZIP, PIZ, ZSTD ; avec perte : PXR24,
+B44, B44A, DWAA, DWAB) sauf HTJ2K, que le module refuse avec un message :
+OpenEXRCore l'implémente sur OpenJPH, du C++ qui signale ses erreurs par
+exceptions, que les side modules ne savent pas rattraper. Il montre l'image
+comme un visualiseur à l'exposition 0 : la fenêtre d'affichage (ce que la
+fenêtre de données n'y couvre pas est noir), valeurs linéaires bornées à
+[0, 1], NaN à 0, courbe sRGB, 8 bits. Il prend R, G, B, ou ceux du premier
+calque qui les a tous trois, ou Y, ou l'unique canal ; l'alpha est ignoré, ce
+qui revient à composer sur du noir puisque l'EXR est prémultiplié. Une image
+tuilée est lue à son niveau de pleine résolution. Ne sont pas couverts : les
+images profondes (deep), les canaux sous-échantillonnés (luminance/chroma
+Y, RY, BY : n'en montrer que Y passerait une image couleur en gris sans le dire, le filtre refuse donc le fichier avec un message), les
+chromaticités autres que celles de Rec. 709.
+
+Les signaux sont seize fichiers générés avec OpenEXR 3.5.5 depuis
+`Freedom.png` (`gen_exr_samples.sh`, une compression par fichier, plus tuilé
+avec mipmaps, flottants 32 bits avec alpha, calque, fenêtre de données
+décalée, luminance seule) et neuf images de test d'OpenEXR lui-même (BSD-3),
+dont toutes les valeurs de demi-flottant, NaN et infinis, et les fenêtres
+d'affichage qui ne recouvrent que partiellement, ou pas du tout, la fenêtre de
+données. `check_exr_samples.py` refait 116 vérifications. Deux écarts avec
+ffmpeg, et ce n'est pas notre décodeur qui a tort : ffmpeg ignore l'origine de
+la fenêtre d'affichage (`t05`, `t09`, `t13` sortent décalés, alors que le
+README d'OpenEXR décrit le placement attendu, que le filtre suit à la
+valeur près), et son DWA diffère de celui d'OpenEXR, auquel le filtre est
+identique.
 
 **JPEG XT** est un cas à part : ses fichiers sont déjà lus par `libjpeg`, parce
 que le format pose ses extensions dans des marqueurs APP11 au-dessus d'une
@@ -98,11 +129,10 @@ filtre. C'est le travail le plus rentable de la liste.
 
 | Format | Bibliothèque prête | Remarque |
 |---|---|---|
-| Speex | `speex` | **le plus proche d'aboutir** : `oggdmx` démuxe déjà les `.spx` et sort un pid `GF_CODECID_SPEEX`, il ne manque donc que le décodeur en bout de chaîne, pas la couche Ogg. Il faut en revanche produire un signal de test : `test_signals/SPX/` n'existe pas encore |
-| TTA | `libtta` | API C à callbacks portée par un contexte unique, à faire correspondre à une instance de filtre par pid ; pas de signal de test non plus |
 | JPEG XT (couches d'extension) | `libjpeg-xt` | la couche de base est déjà lue par `libjpeg` (voir §1) ; décoder les couches HDR/résiduelles demande la bibliothèque, qui utilise `setjmp`, utilisable seulement dans les limites des trampolines `invoke_*` qu'exporte le solveur |
 
-Les six autres lignes de ce tableau ont été traitées : JPEG XR, PGF, PSD et XCF
+Les huit autres lignes de ce tableau ont été traitées : Speex (`libspeex`) et
+TTA (`libtta`) ont leur filtre et leur test (voir `CODECS_STATUS.md`), JPEG XR, PGF, PSD et XCF
 ont désormais leur filtre, MSP passe par `librecoil`, et PCX/TGA/SGI/PNM/XBM
 sont servis par `simpleimg`.
 
@@ -178,9 +208,9 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~134 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~135 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 7 (§2) |
-| Bibliothèque prête, filtre à écrire | 3 (§3) |
+| Bibliothèque prête, filtre à écrire | 1 (§3) |
 | Décodeur libre existant, à intégrer | ~11 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
@@ -190,5 +220,8 @@ le reconstruire avec les trampolines `setjmp`/`longjmp` complets et le support
 des threads débloquerait d'un coup DjVu, XPS, CBZ, EPUB, FB2 et MOBI, dont les
 filtres sont déjà écrits et les signaux de test déjà générés.
 
-Vient ensuite Speex, qui ne demande qu'un filtre décodeur : la chaîne Ogg est
-déjà en place et `oggdmx` produit le pid qu'il faut.
+Hors de la page Wikipedia, les musiques de jeux vidéo (NSF, GBS, SPC, VGM,
+AY, HES, KSS, SAP, aujourd'hui bloquées au §2 par game-music-emu) ont une
+issue sans toucher au solveur : Rockbox en porte une version entièrement en C
+(`libgme`, `libspc`, `libasap`), dont seule la couche de lecture appelle son
+API, comme pour WMA.
