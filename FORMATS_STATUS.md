@@ -1,7 +1,7 @@
 # TODO : explorer les liens suivants : https://en.wikipedia.org/wiki/List_of_codecs et https://en.wikipedia.org/wiki/Lossy_compression
 # Couverture des formats de https://en.wikipedia.org/wiki/List_of_file_formats
 
-État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR, puis PAM, XPM, XWD, Sun Raster, WBMP et Radiance HDR, et le 15 décembre 2026 pour FITS et KTX2/Basis Universal). Périmètre : les quatre sections médias de la page —
+État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR, puis PAM, XPM, XWD, Sun Raster, WBMP et Radiance HDR, et le 15 décembre 2026 pour FITS, KTX2/Basis Universal et DSD). Périmètre : les quatre sections médias de la page —
 **Raster graphics** (102 entrées), **Sound and music** (92), **Video** (45) et
 **Document** (87), soit 326 entrées. Le reste de la page (archives, bases de
 données, polices, exécutables, CAO, SIG, code source…) sort du domaine d'un
@@ -108,7 +108,13 @@ sans signal de test. WMA v1 et v2 (`.wma`, depuis le 13 décembre 2026,
 `libwma`, le libwma de Rockbox) à 1 ou 2 LSB du décodeur d'ffmpeg ; WMA Pro,
 Lossless et Voice non. RealAudio AC-3 (« dnet », `.ra`/`.rm`/`.rma`,
 depuis le 13 décembre 2026, `rmdmx` devant `liba52`), y compris en 5.1 ; les
-autres codecs RealAudio non.
+autres codecs RealAudio non. DSD (`.dsf`, `.dff`, depuis le 15 décembre
+2026, `libdsd`), l'audio 1 bit du Super Audio CD, converti en PCM 16 bits à
+88,2 kHz (96 kHz pour la famille 48 kHz) par `dsd2pcm` puis un second filtre :
+mêmes bits lus que WavPack, et sous 18 kHz à 0,7 pas de 16 bits du son exact de
+ces bits, calculé par FFT, sur sept fichiers (DSD64 et DSD128, mono à 5.1). Le
+décodeur d'ffmpeg, dérivé de `dsd2pcm`, n'est pas une référence indépendante.
+Le DFF compressé en DST est refusé avec un message.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
@@ -171,7 +177,6 @@ du travail balisé.
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
 | NITF | `nitro` — **construit mais inutilisable** : coda-oss refuse une cible 32 bits (`Unexpected Pointer Size: 4 Bytes`) |
 | RealAudio (Cook) | `libcook` de Rockbox : comme pour WMA (passé au §1 le 13 décembre 2026), seule la colle de lecture appelle l'API codec de Rockbox, pas le cœur décodeur. Le conteneur est déjà lu par `rmdmx` (RealAudio AC-3, 13 décembre 2026), qui reconnaît Cook ; il manque un signal publiable, aucun encodeur libre n'existant (`real/ra_cook.rm` de FATE, contenu et droits inconnus) |
-| DSD (DSF/DFF) | `dsd2pcm` (BSD) ou `libdsddpcm` (BSD-2, projet jeune). Le DFF compressé en DST n'est pas couvert |
 | Shorten | implémentations éparses, à évaluer |
 | VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut, la page ne sachant pas passer d'argument de filtre. Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
 
