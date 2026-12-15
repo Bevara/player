@@ -3,6 +3,28 @@ import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, 
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
+/* Whether this browser's WebCodecs can encode AAC-LC, asked once per page.
+ * "use-webcodec" used to mean "c=aac" for the sound unconditionally, but
+ * WebCodecs encoders are optional: Chromium as Debian ships it encodes Opus
+ * and not AAC. The session then dropped the audio track ("Codec/Profile not supported for filter wcenc") and, in
+ * progressive mode, the page froze. 44100 and 48000 Hz are the two rates
+ * Chrome's AAC encoder takes (see enc_webcodec.c); a browser that takes
+ * neither cannot encode the usual sources. */
+let wcAacSupport: Promise<boolean> | null = null;
+function webcodecEncodesAac(): Promise<boolean> {
+    if (!wcAacSupport) {
+        const AE = (window as any).AudioEncoder;
+        if (!AE || typeof AE.isConfigSupported !== "function") {
+            wcAacSupport = Promise.resolve(false);
+        } else {
+            const probe = (sampleRate: number) => AE.isConfigSupported({ codec: "mp4a.40.2", sampleRate: sampleRate, numberOfChannels: 2, bitrate: 128000 })
+                .then((r: any) => !!(r && r.supported), () => false);
+            wcAacSupport = Promise.all([probe(48000), probe(44100)]).then(r => r[0] || r[1]);
+        }
+    }
+    return wcAacSupport;
+}
+
 class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     using: string;
     memory: Uint8Array;
@@ -259,7 +281,18 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
             const hasWcEncoder = useWebcodec && webcodecRole !== "dec";
             const withAttr = this.getAttribute("with") || "";
             const hasOpusEncoder = withAttr.indexOf("libopusenc") !== -1;
-            const audioTranscode = hasWcEncoder ? "c=aac" : (hasOpusEncoder ? "c=opus" : null);
+            /* AAC through WebCodecs when the browser has that encoder, else
+             * Opus when libopusenc_1 is listed, else no audio encoder at all:
+             * the sound is then remuxed as it is, and progressive playback
+             * (which needs it re-encoded for MSE) gives way to the whole-file
+             * decode below. */
+            const wcAac = hasWcEncoder ? await webcodecEncodesAac() : false;
+            if (hasWcEncoder && !decodeOnly && !wcAac) {
+                console.log('Warning! this browser\'s WebCodecs cannot encode AAC'
+                    + (hasOpusEncoder ? ', the sound is encoded to Opus by libopusenc_1 instead.'
+                        : ' - the sound is not re-encoded; add "libopusenc_1" to "with" to encode it to Opus.'));
+            }
+            const audioTranscode = wcAac ? "c=aac" : (hasOpusEncoder ? "c=opus" : null);
 
             const message: any = {
                 event:"init",
