@@ -1,7 +1,7 @@
 # TODO : explorer les liens suivants : https://en.wikipedia.org/wiki/List_of_codecs et https://en.wikipedia.org/wiki/Lossy_compression
 # Couverture des formats de https://en.wikipedia.org/wiki/List_of_file_formats
 
-État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR). Périmètre : les quatre sections médias de la page —
+État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR, puis PAM, XPM, XWD, Sun Raster, WBMP et Radiance HDR). Périmètre : les quatre sections médias de la page —
 **Raster graphics** (102 entrées), **Sound and music** (92), **Video** (45) et
 **Document** (87), soit 326 entrées. Le reste de la page (archives, bases de
 données, polices, exécutables, CAO, SIG, code source…) sort du domaine d'un
@@ -19,6 +19,7 @@ animation), WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
 FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
 **PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**, **OpenEXR**,
+**PAM**, **XPM**, **XWD**, **Sun Raster**, **WBMP**, **Radiance HDR**,
 RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF.
 
 Les onze formats en gras ont été ajoutés en dernier. Chacun est vérifié contre
@@ -34,6 +35,7 @@ permet :
 | MSP | `librecoil` (RECOIL) | **0 octet d'écart** face à Pillow |
 | JPEG XS | `libjpegxs` (SVT-JPEG-XS) | sans perte : **0 octet d'écart** face à l'image source (`Freedom.png`) ; avec perte : plans identiques au décodeur d'origine à threads — pas d'autre décodeur que SVT. Voir `CODECS_STATUS.md` |
 | PCX, TGA, SGI, PNM, XBM | `simpleimg` (décodeurs écrits dans le dépôt) | 10 fichiers, **0 octet d'écart** face à Pillow — deux fois : en natif puis à travers le pipeline |
+| PAM, XPM, XWD, Sun Raster, WBMP, Radiance HDR | `simpleimg` 1.0.10 | 22 fichiers : **identiques** pixel pour pixel aux décodeurs d'ffmpeg (et de Pillow pour Sun Raster et l'XPM à un caractère), sauf le PAM 16 bits, à 1 près ; Radiance comparé sur les flottants d'ffmpeg ramenés en sRGB. `.hdr` et `.ras` sont aussi revendiqués par `libvgmstream` pour des formats audio de jeux |
 | OpenEXR | `libexr` (OpenEXRCore 3.5.5) | 25 fichiers : valeurs linéaires **identiques** au décodeur d'ffmpeg sur tous ceux qu'il lit, sauf DWAA/DWAB (écart max 0,125, aussi proches de la source l'un que l'autre, et identiques à OpenEXR 3.3.2) ; conversion 8 bits **identique** à IEC 61966-2-1. Voir plus bas |
 
 **OpenEXR** (`libexr`, filtre `exrdec`, 14 décembre 2026) manquait sans
