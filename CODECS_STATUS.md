@@ -78,6 +78,13 @@ décodage (retard de 1024 échantillons déclaré dans l'edit list). C'est la
 route AAC sans WebCodecs, celle que MSE accepte dans un mp4 — la balise audio
 n'y passe que si elle demande `c=aac`, mp4mx acceptant sinon le PCM tel quel.
 
+L'encodeur MP3 (`liblame`, module `libmp3lame_1`) a été repris le 16 décembre
+2026. Il rendait le son avec 47 ms de retard, du bruit pour le mono et le 5.1, et
+un flux illisible quand le son commence après l'image ; la balise audio, elle, ne
+reconnaissait pas le nom du module et ne l'appelait jamais. Le son est maintenant
+à sa place à l'échantillon près, et le 5.1 est mixé en stéréo : 16,1 dB de SNR sur
+`geminiani48.wav` à 128 kbit/s, comme le LAME d'ffmpeg.
+
 Les cinq derniers sont des décodeurs de fichier entier — aucun de ces formats
 n'a de conteneur — et chacun est confronté à une seconde implémentation :
 

@@ -250,7 +250,8 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
             const withAttr = this.getAttribute("with") || "";
             const hasOpusEncoder = withAttr.indexOf("libopusenc") !== -1;
             const hasAacEncoder = withAttr.indexOf("libfaac") !== -1;
-            const hasMp3Encoder = withAttr.indexOf("liblame") !== -1;
+            // the module is libmp3lame_1; liblame is the name of its repository
+            const hasMp3Encoder = /lib(mp3)?lame/.test(withAttr);
             /* Un encodeur audio liste dans "with" n'est utilise que si on lui
              * demande explicitement ce codec : mp4mx accepte le PCM tel quel
              * (ipcm), le graphe passerait donc a cote de l'encodeur. Pas de
