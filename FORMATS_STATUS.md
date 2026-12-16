@@ -1,7 +1,7 @@
 # TODO : explorer les liens suivants : https://en.wikipedia.org/wiki/List_of_codecs et https://en.wikipedia.org/wiki/Lossy_compression
 # Couverture des formats de https://en.wikipedia.org/wiki/List_of_file_formats
 
-État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR, puis PAM, XPM, XWD, Sun Raster, WBMP et Radiance HDR, et le 15 décembre 2026 pour FITS, KTX2/Basis Universal et DSD). Périmètre : les quatre sections médias de la page —
+État au 5 septembre 2026 (révisé le même jour après l'ajout de JPEG XR, PGF, PSD, XCF, MSP, PCX, TGA, SGI, PNM et XBM, puis le 8 décembre 2026 pour les §1, §2, §4 et §5, et le 14 décembre 2026 pour OpenEXR, puis PAM, XPM, XWD, Sun Raster, WBMP et Radiance HDR, et le 15 décembre 2026 pour FITS, KTX2/Basis Universal et DSD, et le 16 décembre 2026 pour CorelDRAW et le §2). Périmètre : les quatre sections médias de la page —
 **Raster graphics** (102 entrées), **Sound and music** (92), **Video** (45) et
 **Document** (87), soit 326 entrées. Le reste de la page (archives, bases de
 données, polices, exécutables, CAO, SIG, code source…) sort du domaine d'un
@@ -21,7 +21,7 @@ IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
 **PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**, **OpenEXR**,
 **PAM**, **XPM**, **XWD**, **Sun Raster**, **WBMP**, **Radiance HDR**,
 **FITS**, **KTX2/Basis Universal**,
-RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF.
+RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF, **CorelDRAW (CDR, CDT, CMX)**.
 
 Les onze formats en gras ont été ajoutés en dernier. Chacun est vérifié contre
 une seconde implémentation, et l'écart mesuré est nul partout où le format le
@@ -40,6 +40,22 @@ permet :
 | OpenEXR | `libexr` (OpenEXRCore 3.5.5) | 25 fichiers : valeurs linéaires **identiques** au décodeur d'ffmpeg sur tous ceux qu'il lit, sauf DWAA/DWAB (écart max 0,125, aussi proches de la source l'un que l'autre, et identiques à OpenEXR 3.3.2) ; conversion 8 bits **identique** à IEC 61966-2-1. Voir plus bas |
 | FITS | `simpleimg` 1.0.11 | 10 fichiers (8 à 64 bits, entiers et flottants, BSCALE/BZERO, BLANK, NaN, couleur à trois plans) : identiques au décodeur d'ffmpeg en 8 bits et en couleur ; ailleurs, l'arrondi exact de sa sortie 16 bits. Gris étiré entre DATAMIN/DATAMAX (sinon les extrêmes des données), comme ffmpeg ; BLANK et NaN en noir |
 | KTX2 / Basis Universal | `libbasis` (transcodeur Basis Universal 2.50) | 13 fichiers écrits par `basisu` (ETC1S, UASTC LDR et HDR, ASTC LDR et HDR, XUASTC, XUBC7, `.basis`) : **identiques** pixel pour pixel à des décodeurs indépendants de leur format de bloc — `astcenc` pour l'ASTC (flottants HDR compris), bcdec pour le BC7, un décodeur ETC1 écrit d'après la spécification Khronos. Seule exception, le XUASTC 12×12, que le fichier demande de déblocker : sans le filtre de déblocage le transcodage est identique à `astcenc`. Voir plus bas |
+
+**CorelDRAW** (`libcdr`, filtre `cdrdec`, 16 décembre 2026) sort des quatre
+sections de la page (c'est du dessin vectoriel), mais se montre comme un document.
+Le filtre repose sur la libcdr du Document Liberation Project, corrigée pour les
+textes, les flèches et les groupes imbriqués des fichiers CorelDRAW 1 et 2
+(`libcdr.patch`), et sur un moteur de rendu à lui : la première page, sur blanc, à
+150 points par pouce. Vérifié sur 151 documents réels des versions 1, 2 et 11 face à
+l'aperçu que CorelDRAW y a enregistré (similarité moyenne 0,977 ; le reste est le
+tramage des aperçus et les traits plus fins que leurs pixels), et sur trois fichiers
+générés (versions 9 et X4, et CMX) relus par UniConvertor, qui n'a aucun code en
+commun avec libcdr, pour la version 9 et le CMX. 6 000 fichiers abîmés : ni plantage ni blocage. **Aucun
+document réel des versions 3 à 10, ni de la version 12 et des suivantes, ni CMX n'a
+été essayé**, faute d'en avoir. Les textes sont dessinés avec les polices du module
+(latin, grec, cyrillique), quelles que soient celles du document. Ne sont pas
+dessinés : les textes des CMX, les remplissages PostScript, les lentilles autres que
+la transparence simple. Le CCX, forme compressée du CMX, n'est pas lu.
 
 **OpenEXR** (`libexr`, filtre `exrdec`, 14 décembre 2026) manquait sans
 qu'aucune ligne de ce document ne le dise. Le filtre repose sur OpenEXRCore,
@@ -175,9 +191,19 @@ bibliothèque. Ce sont les cas les plus proches d'aboutir.
 Pour CBZ, CBR et CB7, une voie évite MuPDF : `unarr` (LGPL-3.0) pour ouvrir
 l'archive, puis les décodeurs d'image déjà publiés pour les pages.
 
-**Débloquer les deux premiers relève du solveur** : le reconstruire avec
-l'ensemble des signatures `invoke_*` (ou en SjLj WebAssembly), et avec
-`-pthread` pour DjVu. Cela ouvrirait d'un coup 7 formats.
+**MuPDF n'attend sans doute plus le solveur.** `libcdr` (16 décembre 2026) utilise
+les exceptions C++ et `setjmp`/`longjmp` avec les solveurs publiés, tels quels : tout
+est compilé en `-fwasm-exceptions -sSUPPORT_LONGJMP=wasm`, et le module lie lui-même
+ce que le solveur n'exporte pas (`libc++`, `libc++abi`, `libunwind`, et les objets
+`emscripten_setjmp.o` et `__c_longjmp.o` de `libemcc`). Le tag `__c_longjmp` qui
+manquait à `libmupdf` est alors dans le module. Un module qui apporte sa
+bibliothèque C++ doit l'isoler de celle du solveur (`-Bsymbolic` et un autre espace de
+noms, voir `libcdr/CMakeLists.txt`) : un symbole défini des deux côtés est pris chez
+le solveur, sans un mot, et les images perdaient ainsi leurs derniers octets. À essayer sur `libmupdf` : 6 formats.
+Sa licence (AGPL) est à trancher avant toute publication.
+
+Pour DjVu, il faut soit un solveur construit avec `-pthread`, soit un correctif de
+DjVuLibre qui décode sans thread, comme pour `davs2`.
 
 ---
 
@@ -200,13 +226,11 @@ sont servis par `simpleimg`.
 ## 4. Non supporté : décodeur libre existant, hors du dépôt
 
 Rien n'est construit, mais une implémentation autonome existe et le portage est
-du travail balisé.
+du travail balisé. AVS2 (`libdavs2`), AVS3 (`libuavs3d`) et MPEG-5 EVC (`libxevd`)
+en sont sortis : voir `CODECS_STATUS.md`.
 
 | Format | Décodeur autonome |
 |---|---|
-| AVS2 | `davs2` |
-| AVS3 | `uavs3d` (des signaux `AVS3/` sont déjà dans test_signals) |
-| MPEG-5 EVC | `xevd` |
 | Dirac / VC-2 | `vc2-reference` (BBC) |
 | APNG | libpng + le patch APNG |
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
@@ -266,17 +290,16 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~135 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~140 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 7 (§2) |
 | Bibliothèque prête, filtre à écrire | 1 (§3) |
-| Décodeur libre existant, à intégrer | ~11 (§4) |
+| Décodeur libre existant, à intégrer | ~8 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
 
-Le prochain gain le plus important n'est pas un format mais **le solveur** :
-le reconstruire avec les trampolines `setjmp`/`longjmp` complets et le support
-des threads débloquerait d'un coup DjVu, XPS, CBZ, EPUB, FB2 et MOBI, dont les
-filtres sont déjà écrits et les signaux de test déjà générés.
+Le prochain gain le plus important est **MuPDF** : XPS, OpenXPS, CBZ, EPUB, FB2 et
+MOBI, dont le filtre est écrit et les signaux générés, avec la méthode de `libcdr`
+(voir §2), sans reconstruire le solveur.
 
 Hors de la page Wikipedia, les musiques de jeux vidéo (NSF, GBS, SPC, VGM,
 AY, HES, KSS, SAP, aujourd'hui bloquées au §2 par game-music-emu) ont une
