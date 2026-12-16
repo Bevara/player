@@ -118,7 +118,16 @@ Le DFF compressé en DST est refusé avec un message.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG,
-**MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**.
+**MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**, **DV (DV, DIF)**, et dans les AVI et
+MOV anciens **Cinepak, Microsoft Video 1 et RLE, QuickTime Animation, RPZA et SMC**.
+
+DV (`libdv`, 16 décembre 2026), la vidéo des caméscopes MiniDV et Digital8 : fichiers
+bruts, AVI de type 1 (le son reste dans les images) et de type 2, MOV. Le HDV est du
+MPEG-TS, que `mpegdmx` lit. Le DVCPRO50 et le DVCPRO HD sont refusés.
+
+Codecs vidéo des années 1990 (`simplevid`, 16 décembre 2026) : tous **identiques à
+ffmpeg image par image**, sur une trentaine de fichiers. Pour les deux modules, voir
+`CODECS_STATUS.md`.
 
 MPEG-TS et MPEG-PS (`mpegdmx`, 16 décembre 2026) : les deux démultiplexeurs de
 GPAC, pour la TNT, HLS, l'AVCHD et le Blu-ray d'un côté, le DVD et le Video CD de
@@ -219,7 +228,7 @@ MPC déjà couvert. BRSTM, AST, CWAV/BCWAV et VOX sont passés au §4 le
 au §1 le même jour (`libvgmstream`).
 
 **Vidéo** — Bink (BIK/BK2), RealVideo (RM/RMVB), WMV/VC-1, NSV,
-Indeo, Cinepak, THP (Nintendo), ROQ, STR (PlayStation), BRAW (Blackmagic), DVR-MS,
+Indeo, THP (Nintendo), ROQ, STR (PlayStation), BRAW (Blackmagic), DVR-MS,
 WTV, GMV, NOA, CAM, DAT. L'AVCHD est passé au §1 : c'est du M2TS.
 
 **Document** — DOC/DOCX, ODT, RTF, WPD, WPS, PAGES, HWP, LWP, AMI, SDW, 602,

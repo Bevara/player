@@ -844,6 +844,41 @@ décode en exactement les images du décodage natif passé par `rgbyuv` puis par
 le libx264 d'ffmpeg réglé comme le filtre `libx264`, et son PCM est le son
 natif. Bink audio, que libsmacker ne décode pas, laisse la vidéo sans son.
 
+**DV** (`libdv`, filtres `dvdmx`, `dvdec` et `dvaudec`, 16 décembre 2026) est la
+vidéo des caméscopes MiniDV, Digital8 et DVCAM : 25 Mb/s, 525/60 et 625/50, chaque
+image codée seule avec son propre son. La bibliothèque est `libdv` 1.0.0 (LGPL-2.1),
+sans son encodeur. Hors x86, elle prenait des poids arrondis à l'entier et une
+transformée inverse par force brute : `libdv.patch` met les poids exacts et une
+transformée séparable, et borne une lecture hors tableau.
+
+- `dvdmx` découpe les fichiers bruts (`.dv`, `.dif`) au fil du téléchargement et
+  envoie chaque image sur deux pids, vidéo et son. Un AVI de type 1 fait de même
+  depuis `avidmx` ; un AVI de type 2 ou un MOV a une piste PCM ordinaire.
+- Comparé à ffmpeg : luminance à 61 dB et plus, l'arrondi de deux transformées
+  inverses ; son 16 bits et 12 bits (32 kHz) **identique à l'échantillon**.
+- Une image abîmée est remplacée par la précédente, un son manquant par du silence.
+  D'un enregistrement 12 bits à deux paires stéréo, seule la première est lue.
+
+Signaux : `test_signals/tools/gen_dv_samples.sh`. Graphe :
+`libdv_1;isobmff_1;libx264_1;libopusenc_1`, avec `avidmx_1` devant pour un AVI.
+
+**Cinepak, Microsoft Video 1, Microsoft RLE, QuickTime Animation (RLE), RPZA et SMC**
+(`simplevid`, 16 décembre 2026) sont les codecs des AVI et des MOV des années 1990.
+Aucun n'a de bibliothèque autonome, mais chacun tient en quelques dizaines de
+lignes : `simplevid.c` les réunit sans dépendance, comme `simpleimg.c` pour les images.
+`check_oldvid_samples.py` le compare à ffmpeg, compilé en natif avec ASan et UBSan :
+**toutes les images identiques** sur une trentaine de fichiers, de 1 à 32 bits par pixel, gris,
+palettes, tailles impaires. ffmpeg n'encode pas les variantes en peu de couleurs ;
+`gen_oldvid_samples.py` les écrit. Un changement de palette en cours de fichier
+(morceaux `pc` des AVI) n'est pas suivi.
+
+Graphe : `simplevid_1;rgbyuv_1;isobmff_1;libx264_1`, avec `avidmx_1` devant pour un AVI.
+
+Ce travail a modifié deux modules : `avidmx` reconnaît Microsoft RLE (un numéro et
+non un 4CC), transmet la profondeur, lit les AVI DV de type 1 et garde à leur place les
+images qui suivent une trame vide ; `libopusenc` encode aussi le PCM 8 bits, qui
+passait tel quel dans le MP4.
+
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG XS, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
@@ -926,7 +961,8 @@ Corrigé dans `third_parties/ffmpeg.patch`.
 Écarté par la règle en tête de document. La liste est longue ; voici ce qu'elle
 recouvre, par familles. Smacker, CineForm, LCEVC, G.722, G.729 A/B, ADX, HCA,
 VAG et ATRAC9 en sont sortis le 8 décembre 2026, WMA v1/v2 le 13 (par
-Rockbox) : voir le §2.
+Rockbox) : voir le §2. Cinepak, Microsoft Video 1, Microsoft RLE, QuickTime RLE et
+RPZA l'ont quittée le 16 (`simplevid`) : voir la fin du §1.
 
 - **Audio sans perte** : ALS, SLS, DST, OSQ, Shorten, RKAU, WMA Lossless,
   Dolby TrueHD / MLP, DTS-HD MA, ATRAC Advanced Lossless, RealAudio Lossless.
@@ -934,13 +970,13 @@ Rockbox) : voir le §2.
   TwinVQ, QDesign, Voxware, Truespeech, Nellymoser, Siren 7, Dolby E,
   SMPTE 302M, MS-ADPCM, G.722.1, G.723.1, G.728, G.729.1, EVRC, QCELP,
   Bink Audio, XMA, FADPCM.
-- **Vidéo avec perte** : VC-1, WMV, RealVideo 1 à 11, Indeo 2/3/4/5, Cinepak,
-  Sorenson, MS Video 1, On2 VP3 à VP7, Bink, Mobiclip, MotionPixels,
-  CDXL, DXA, Photo CD, Apple RPZA, ProRes, ProRes RAW, DNxHD/VC-3,
+- **Vidéo avec perte** : VC-1, WMV, RealVideo 1 à 11, Indeo 2/3/4/5,
+  Sorenson, On2 VP3 à VP7, Bink, Mobiclip, MotionPixels,
+  CDXL, DXA, Photo CD, ProRes, ProRes RAW, DNxHD/VC-3,
   Grass Valley HQ, SpeedHQ, Pixlet, Apple Intermediate, AVC-Intra, NotchLC,
   Cintel RAW, GoToMeeting, VMnc, TSCC, ScreenPressor, IMM4/5/6, AVS1-P2.
-- **Vidéo sans perte** : Huffyuv, Lagarith, MagicYUV, FFV1, Snow, ZMBV, MSRLE,
-  QuickTime RLE, CorePNG, Dxtory, Fraps, SheerVideo, VBLE, ZeroCodec, LOCO,
+- **Vidéo sans perte** : Huffyuv, Lagarith, MagicYUV, FFV1, Snow, ZMBV,
+  CorePNG, Dxtory, Fraps, SheerVideo, VBLE, ZeroCodec, LOCO,
   AASC, Flash Screen Video, CamStudio, innoHeim, ScreenPresso.
 
 Chacun redeviendrait adressable si le projet acceptait un jour de construire un
