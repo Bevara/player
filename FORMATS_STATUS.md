@@ -119,7 +119,8 @@ Le DFF compressé en DST est refusé avec un message.
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG,
 **MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**, **DV (DV, DIF)**, et dans les AVI et
-MOV anciens **Cinepak, Microsoft Video 1 et RLE, QuickTime Animation, RPZA et SMC**.
+MOV anciens **Cinepak, Microsoft Video 1 et RLE, QuickTime Animation, RPZA et SMC** ;
+**Autodesk Animator (FLI, FLC, FLX)** ; **Apple ProRes 422 et 4444** dans les MOV.
 
 DV (`libdv`, 16 décembre 2026), la vidéo des caméscopes MiniDV et Digital8 : fichiers
 bruts, AVI de type 1 (le son reste dans les images) et de type 2, MOV. Le HDV est du
@@ -128,6 +129,12 @@ MPEG-TS, que `mpegdmx` lit. Le DVCPRO50 et le DVCPRO HD sont refusés.
 Codecs vidéo des années 1990 (`simplevid`, 16 décembre 2026) : tous **identiques à
 ffmpeg image par image**, sur une trentaine de fichiers. Pour les deux modules, voir
 `CODECS_STATUS.md`.
+
+FLI, FLC et FLX (`flic`, 16 décembre 2026) : images **identiques à ffmpeg**, en 256
+couleurs comme en 15, 16 et 24 bits.
+
+ProRes (`prores`, 16 décembre 2026) : les six profils, progressifs ou entrelacés, à une
+unité près de ffmpeg et du décodeur d'Apple. Lu dans les MOV ; le MXF n'est pas lu.
 
 MPEG-TS et MPEG-PS (`mpegdmx`, 16 décembre 2026) : les deux démultiplexeurs de
 GPAC, pour la TNT, HLS, l'AVCHD et le Blu-ray d'un côté, le DVD et le Video CD de

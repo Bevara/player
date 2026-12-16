@@ -879,6 +879,38 @@ non un 4CC), transmet la profondeur, lit les AVI DV de type 1 et garde à leur p
 images qui suivent une trame vide ; `libopusenc` encode aussi le PCM 8 bits, qui
 passait tel quel dans le MP4.
 
+**FLI, FLC et FLX** (`flic`, filtre `flicdec`, 16 décembre 2026) sont les animations
+d'Autodesk Animator et de 3D Studio. Décodeur écrit par nous, `flic.c`, d'après la
+description de CompuPhase : 256 couleurs, 15, 16 ou 24 bits, durée propre à une image,
+pixels non carrés. L'image de bouclage, que ffmpeg montre en fin de film, ne l'est pas.
+
+- Aucun encodeur libre n'existe : `gen_flic_samples.py` en est un petit. Sur 32 fichiers
+  (`check_flic_samples.py`), les images sont **identiques à celles de ffmpeg**, sauf deux
+  erreurs de ffmpeg en 256 couleurs et largeur impaire, où celles de l'encodeur tranchent.
+- 3000 fichiers abîmés sans faute, avec ASan et UBSan.
+- Refusés : les variantes des jeux Magic Carpet et X-COM, et les compressions d'EGI.
+
+Graphe : `flic_1;rgbyuv_1;isobmff_1;libx264_1`.
+
+**Apple ProRes** (`prores`, filtre `proresdec`, 16 décembre 2026), le codec de montage :
+422 Proxy, LT, 422 et HQ, 4444 et 4444 XQ, progressif ou entrelacé. Décodeur écrit par
+nous d'après SMPTE RDD 36:2022, `prores.c`.
+
+- La transformée passe l'épreuve de précision de l'annexe A, erreur maximale 0,00007 pour
+  0,15 permis.
+- Sur 29 fichiers (`check_prores_samples.py`), dont 8 sortis de l'encodeur d'Apple : jamais
+  plus d'une unité d'écart avec ffmpeg, sur 10 ou 12 bits. Avec le décodeur d'Apple, de
+  même, sauf la dernière colonne des largeurs impaires et quelques rangées de couleur en
+  Proxy, où ffmpeg donne le même résultat que nous.
+- 2500 séries d'images abîmées sans faute, avec ASan et UBSan.
+- La sortie est en 4:2:0 sur 8 bits, seul format des encodeurs du player ; la matrice de
+  couleur est transmise. La couche alpha est abandonnée. ProRes RAW est un autre codec.
+- Brevets : un seul trouvé, américain, d'Apple (US 7,486,211, avril 2007), sur le codage
+  entropique ; ses revendications visent l'encodage, et il finit au plus tard en avril
+  2027. RDD 36 renvoie ces questions à Apple : statut `under-review`.
+
+Graphe : `prores_1;isobmff_1;libx264_1`, avec `libopusenc_1` pour le son.
+
 **Image** — voir `FORMATS_STATUS.md` : JPEG, JPEG 2000 (HTJ2K compris, partie 15 : `.jph`, `.jhc`, `.j2c`), JPEG XL, JPEG XS, JPEG-LS,
 JPEG XR, PGF, WebP, AVIF, HEIF, BPG, PNG, GIF, TIFF, QOI, FLIF, JBIG, JBIG2,
 S3TC/BCn (DDS), MNG/JNG, et une vingtaine de formats bitmap et documents.
@@ -962,7 +994,7 @@ Corrigé dans `third_parties/ffmpeg.patch`.
 recouvre, par familles. Smacker, CineForm, LCEVC, G.722, G.729 A/B, ADX, HCA,
 VAG et ATRAC9 en sont sortis le 8 décembre 2026, WMA v1/v2 le 13 (par
 Rockbox) : voir le §2. Cinepak, Microsoft Video 1, Microsoft RLE, QuickTime RLE et
-RPZA l'ont quittée le 16 (`simplevid`) : voir la fin du §1.
+RPZA l'ont quittée le 16 (`simplevid`), ProRes aussi (`prores`) : voir la fin du §1.
 
 - **Audio sans perte** : ALS, SLS, DST, OSQ, Shorten, RKAU, WMA Lossless,
   Dolby TrueHD / MLP, DTS-HD MA, ATRAC Advanced Lossless, RealAudio Lossless.
@@ -972,7 +1004,7 @@ RPZA l'ont quittée le 16 (`simplevid`) : voir la fin du §1.
   Bink Audio, XMA, FADPCM.
 - **Vidéo avec perte** : VC-1, WMV, RealVideo 1 à 11, Indeo 2/3/4/5,
   Sorenson, On2 VP3 à VP7, Bink, Mobiclip, MotionPixels,
-  CDXL, DXA, Photo CD, ProRes, ProRes RAW, DNxHD/VC-3,
+  CDXL, DXA, Photo CD, ProRes RAW, DNxHD/VC-3,
   Grass Valley HQ, SpeedHQ, Pixlet, Apple Intermediate, AVC-Intra, NotchLC,
   Cintel RAW, GoToMeeting, VMnc, TSCC, ScreenPressor, IMM4/5/6, AVS1-P2.
 - **Vidéo sans perte** : Huffyuv, Lagarith, MagicYUV, FFV1, Snow, ZMBV,
