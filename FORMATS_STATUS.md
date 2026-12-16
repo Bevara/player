@@ -117,7 +117,26 @@ décodeur d'ffmpeg, dérivé de `dsd2pcm`, n'est pas une référence indépendan
 Le DFF compressé en DST est refusé avec un message.
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
-**Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG.
+**Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG,
+**MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**.
+
+MPEG-TS et MPEG-PS (`mpegdmx`, 16 décembre 2026) : les deux démultiplexeurs de
+GPAC, pour la TNT, HLS, l'AVCHD et le Blu-ray d'un côté, le DVD et le Video CD de
+l'autre. Sur six signaux (H.264, HEVC, MPEG-2 et MPEG-1, avec AAC, AC-3 ou MP2),
+`check_mpeg_samples.py` compare la sortie à la lecture d'ffmpeg : 100 images sur
+100, dans l'ordre, aux mêmes instants et au même format d'écran, mêmes sons sur
+chaque canal, et son à moins de 2 ms de sa place. Ne sont pas couverts : le son
+LPCM, les flux chiffrés (dont les DVD du commerce), et, quand un TS porte
+plusieurs programmes, les vidéos autres que la première. Il faut au moins
+`mm_solver_1.0.5` : avant, le solveur n'ouvre pas un fichier en cours de transfert,
+et une VOB ne se lit pas.
+
+Ce travail a corrigé d'autres modules : `libmpeg2` 1.0.10 décode un flux venu
+d'un démultiplexeur, sans la bordure (1080 lignes et non 1088) et avec le format
+des pixels ; `libopusenc` 1.0.11 encode le 5.1 et garde le décalage de départ du
+son, comme `libfaac` ; `libmad` 1.0.11 ne retarde plus le son d'une trame ;
+`libde265` 1.0.11 lit le HEVC d'un TS ; `isobmff` 1.0.10 ne décale plus une vidéo à
+images B recopiée dont le son commence avant l'image.
 
 Smacker (`libsmacker`, 9 décembre 2026) : images et son **identiques à l'octet**
 à ceux des décodeurs Smacker d'ffmpeg, sur des fichiers de jeux encodés par RAD
@@ -201,7 +220,7 @@ au §1 le même jour (`libvgmstream`).
 
 **Vidéo** — Bink (BIK/BK2), RealVideo (RM/RMVB), WMV/VC-1, NSV,
 Indeo, Cinepak, THP (Nintendo), ROQ, STR (PlayStation), BRAW (Blackmagic), DVR-MS,
-WTV, GMV, NOA, CAM, DAT, AVCHD (conteneur propriétaire).
+WTV, GMV, NOA, CAM, DAT. L'AVCHD est passé au §1 : c'est du M2TS.
 
 **Document** — DOC/DOCX, ODT, RTF, WPD, WPS, PAGES, HWP, LWP, AMI, SDW, 602,
 CWK, MCW, TMDX, et l'essentiel des formats bureautiques : ils demandent une suite
@@ -217,7 +236,7 @@ Ces entrées de la page ne sont pas des flux à décoder :
   DocBook, DITA, N-Triples… — ils s'affichent, ils ne se décodent pas.
 - **Livres et publications** : EPUB, MOBI, KPUB, BBeB — du HTML empaqueté ;
   MuPDF les rendrait (voir §2), mais un rendu de page n'est pas leur usage.
-- **Conteneurs déjà démuxés** : AVI, MKV, MOV, MP4, ASF, OGG, WebM, 3GP, MXF —
+- **Conteneurs déjà démuxés** : AVI, MKV, MOV, MP4, ASF, OGG, WebM, 3GP —
   le contenu dépend du codec transporté.
 - **Métadonnées et annexes** : Exif (la bibliothèque `libexif` est construite,
   mais ce sont des métadonnées, pas une image), SF2/SF3/SF4 (banques de sons),
