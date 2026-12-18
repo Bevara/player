@@ -14,7 +14,7 @@ test le vérifie.
 
 ## 1. Supporté aujourd'hui
 
-**Image** — PNG, JPEG, JPEG 2000 (et HTJ2K, partie 15), JPEG XL, **JPEG XS** (`.jxs`, et en MP4 côté vidéo), BMP/DIB, TIFF, GIF (image et
+**Image** — PNG, JPEG (et ses procédés 12 bits, sans perte et hiérarchique), JPEG XT (HDR, 16 bits, sans perte, transparence), JPEG 2000 (et HTJ2K, partie 15), JPEG XL, **JPEG XS** (`.jxs`, et en MP4 côté vidéo), BMP/DIB, TIFF, GIF (image et
 animation), WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
 FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
@@ -114,14 +114,19 @@ c'est sur ces transcodages que la vérification compare
 pour se refaire à l'octet près ; les fichiers de test du dépôt Basis, dont la
 licence n'est pas claire, servent en local mais ne sont pas publiés.
 
-**JPEG XT** est un cas à part : ses fichiers sont déjà lus par `libjpeg`, parce
-que le format pose ses extensions dans des marqueurs APP11 au-dessus d'une
-couche de base JPEG compatible. Les deux fichiers de test décodent à l'octet
-près comme Pillow. Ce qui n'est **pas** décodé, ce sont les couches
-d'extension : sur le fichier profil C, qui est du HDR, la couche de base est
-une version tone-mappée (écart max 203 avec l'original) ; sur le fichier à
-résiduel sans perte, la base est un JPEG avec perte ordinaire (écart max 18).
-Décoder les couches XT demanderait `libjpeg-xt` lui-même (voir §3).
+**JPEG XT** (`libjpegxt`, filtre `jxtdec`, 18 décembre 2026) : un fichier JPEG XT est d'abord un
+JPEG, dont `libjpeg` lit la couche de base ; `libjpegxt` lit aussi ses couches d'extension, avec
+`libjpeg-xt`, le logiciel de référence de Thomas Richter (GPL-3.0). Plus de 8 bits (partie 6) sont
+ramenés à 8, le HDR (partie 7) est montré à l'exposition 0 comme le Radiance HDR de `simpleimg`
+(profils C et D vérifiés ; A et B, que l'encodeur de référence refuse d'écrire pour des raisons de
+brevets, n'ont pas de fichier de test), le sans perte (partie 8) rend la source exacte, et la transparence (partie 9) est posée
+sur blanc. Le même filtre lit les procédés JPEG que `libjpeg` refuse : 12 bits, sans perte et
+hiérarchique. Dix fichiers (`tools/gen_jxt_samples.py`) : échantillons **identiques** à l'outil de la
+bibliothèque, HDR compris, et Chrome identique au natif avec les deux solveurs ; sans perte et
+16 bits **exacts** face à la source ; JPEG sans perte identique à ffmpeg ; 12 bits à 3/4095 de djpeg.
+7 500 fichiers abîmés, sous AddressSanitizer : un défaut de la bibliothèque (son propre outil plante
+dessus) quand une ligne du résiduel manque, corrigé par `libjpeg-xt.patch`. **Reste en dehors** : le
+CMJN et les images de plus de trois composantes. **Licence GPL-3.0** pour tout le module.
 
 **Audio** — WAV/PCM, AIFF, FLAC, MP1/MP2/MP3, AC-3, AAC (xHE-AAC / USAC compris
 depuis le 8 décembre 2026, `libfdkaac`), MPEG-H 3D Audio (`libmpeghdec`), Vorbis, Opus, MIDI,
@@ -223,11 +228,8 @@ DjVuLibre qui décode sans thread, comme pour `davs2`.
 `build_thirdparties.sh` construit déjà ces bibliothèques ; il ne manque que le
 filtre. C'est le travail le plus rentable de la liste.
 
-| Format | Bibliothèque prête | Remarque |
-|---|---|---|
-| JPEG XT (couches d'extension) | `libjpeg-xt` | la couche de base est déjà lue par `libjpeg` (voir §1) ; décoder les couches HDR/résiduelles demande la bibliothèque, qui utilise `setjmp`, utilisable seulement dans les limites des trampolines `invoke_*` qu'exporte le solveur |
-
-Les huit autres lignes de ce tableau ont été traitées : Speex (`libspeex`) et
+Aucune bibliothèque n'attend plus son filtre. Les neuf lignes de ce tableau ont été traitées : JPEG XT
+a son filtre `libjpegxt` depuis le 18 décembre 2026 (voir §1), Speex (`libspeex`) et
 TTA (`libtta`) ont leur filtre et leur test (voir `CODECS_STATUS.md`), JPEG XR, PGF, PSD et XCF
 ont désormais leur filtre, MSP passe par `librecoil`, et PCX/TGA/SGI/PNM/XBM
 sont servis par `simpleimg`.
@@ -301,9 +303,9 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~147 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~148 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 2 bibliothèques (§2) |
-| Bibliothèque prête, filtre à écrire | 1 (§3) |
+| Bibliothèque prête, filtre à écrire | 0 (§3) |
 | Décodeur libre existant, à intégrer | ~8 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
