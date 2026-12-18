@@ -21,7 +21,8 @@ IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
 **PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**, **OpenEXR**,
 **PAM**, **XPM**, **XWD**, **Sun Raster**, **WBMP**, **Radiance HDR**,
 **FITS**, **KTX2/Basis Universal**,
-RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF, **CorelDRAW (CDR, CDT, CMX)**.
+RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF, **CorelDRAW (CDR, CDT, CMX)**,
+**XPS/OpenXPS**, **CBZ/CBT**, **EPUB**, **FictionBook (FB2)**, **Mobipocket (MOBI, PRC)**.
 
 Les onze formats en gras ont été ajoutés en dernier. Chacun est vérifié contre
 une seconde implémentation, et l'écart mesuré est nul partout où le format le
@@ -40,6 +41,19 @@ permet :
 | OpenEXR | `libexr` (OpenEXRCore 3.5.5) | 25 fichiers : valeurs linéaires **identiques** au décodeur d'ffmpeg sur tous ceux qu'il lit, sauf DWAA/DWAB (écart max 0,125, aussi proches de la source l'un que l'autre, et identiques à OpenEXR 3.3.2) ; conversion 8 bits **identique** à IEC 61966-2-1. Voir plus bas |
 | FITS | `simpleimg` 1.0.11 | 10 fichiers (8 à 64 bits, entiers et flottants, BSCALE/BZERO, BLANK, NaN, couleur à trois plans) : identiques au décodeur d'ffmpeg en 8 bits et en couleur ; ailleurs, l'arrondi exact de sa sortie 16 bits. Gris étiré entre DATAMIN/DATAMAX (sinon les extrêmes des données), comme ffmpeg ; BLANK et NaN en noir |
 | KTX2 / Basis Universal | `libbasis` (transcodeur Basis Universal 2.50) | 13 fichiers écrits par `basisu` (ETC1S, UASTC LDR et HDR, ASTC LDR et HDR, XUASTC, XUBC7, `.basis`) : **identiques** pixel pour pixel à des décodeurs indépendants de leur format de bloc — `astcenc` pour l'ASTC (flottants HDR compris), bcdec pour le BC7, un décodeur ETC1 écrit d'après la spécification Khronos. Seule exception, le XUASTC 12×12, que le fichier demande de déblocker : sans le filtre de déblocage le transcodage est identique à `astcenc`. Voir plus bas |
+
+**XPS, CBZ, EPUB, FB2 et MOBI** (`libmupdf`, filtre `mupdfdec`, 16 décembre 2026) sortent
+aussi de là, avec la même méthode : la première page, sur blanc, à 144 points par pouce (une
+planche de bande dessinée garde sa taille). MuPDF 1.28.3 est compilé sans PDF, SVG ni
+bureautique, avec les polices d'une trentaine d'écritures : 13 Mo, dont 8 de polices. Vérifié
+sur 47 pages dont Microsoft publie son propre rendu (pareilles à l'anticrénelage près, sauf
+des dégradés radiaux à l'origine sur le bord de l'ellipse ou au-delà, et quelques jonctions
+de traits), sur 4 bandes dessinées décodées par Pillow, et par relecture des livres avec
+Tesseract. 308 documents locaux : Chrome et le natif s'accordent (264 au pixel près, 19 à
+0,2 % des pixels au plus, 25 fichiers invalides refusés des deux côtés). 2 500 documents
+abîmés : un seul arrêt, corrigé. Les images JPEG XR passent par jxrlib, MuPDF n'ayant
+pas de décodeur libre pour elles. **Reste en dehors** : CBR et CB7, les livres protégés, la
+compression HUFF/CDIC, AZW3 et KFX. **Licence AGPL** pour tout le module.
 
 **CorelDRAW** (`libcdr`, filtre `cdrdec`, 16 décembre 2026) sort des quatre
 sections de la page (c'est du dessin vectoriel), mais se montre comme un document.
@@ -178,29 +192,26 @@ comme sur les signaux générés. Voir `CODECS_STATUS.md`.
 
 ## 2. Non supporté : bloqué par le runtime du player
 
-Trois filtres sont écrits, compilés et liés, mais **ne se chargent pas dans le
+Deux filtres sont écrits, compilés et liés, mais **ne se chargent pas dans le
 navigateur**. Le blocage vient du solveur pré-construit, pas du format ni de la
 bibliothèque. Ce sont les cas les plus proches d'aboutir.
 
 | Formats | Filtre | Cause exacte |
 |---|---|---|
 | DjVu | `libdjvu` (DjVuLibre) | DjVuLibre décode dans un thread de fond et n'a pas de mode sans thread (`GThreads.h` : « Libdjvu requires thread support »). Les side modules sont mono-thread : `ddjvu_document_decoding_done()` n'est jamais vrai, la page se fige. |
-| XPS, OpenXPS, CBZ, EPUB, FB2, MOBI | `libmupdf` (MuPDF) | `fz_try`/`fz_catch` repose sur `setjmp`/`longjmp`. En SjLj JavaScript le module importe des trampolines `invoke_*` que le solveur n'exporte pas ; en SjLj WebAssembly il importe le tag `__c_longjmp`, absent lui aussi → `LinkError: tag import requires a WebAssembly.Tag`. |
 | NSF, GBS, SPC, VGM, AY, GYM, HES, KSS, SAP | `libgme` (game-music-emu) | Le `.wasm` est bien téléchargé mais `gmedec` ne s'enregistre jamais dans le graphe. Piste : un constructeur statique C++ qui échoue avant la chaîne d'enregistrement. |
 
-Pour CBZ, CBR et CB7, une voie évite MuPDF : `unarr` (LGPL-3.0) pour ouvrir
-l'archive, puis les décodeurs d'image déjà publiés pour les pages.
+`setjmp`/`longjmp` et les exceptions C++ ne bloquent plus : `libcdr` et `libmupdf` s'en
+servent avec les solveurs publiés, tels quels. Tout est compilé en
+`-sSUPPORT_LONGJMP=wasm` (et `-fwasm-exceptions` pour le C++), et le module lie lui-même ce que
+le solveur n'exporte pas (`emscripten_setjmp.o` et `__c_longjmp.o` de `libemcc`, et pour le
+C++ `libc++`, `libc++abi`, `libunwind`). Un module qui apporte sa bibliothèque C++ doit
+l'isoler de celle du solveur (`-Bsymbolic` et un autre espace de noms, voir
+`libcdr/CMakeLists.txt`) : un symbole défini des deux côtés est pris chez le solveur, sans
+un mot.
 
-**MuPDF n'attend sans doute plus le solveur.** `libcdr` (16 décembre 2026) utilise
-les exceptions C++ et `setjmp`/`longjmp` avec les solveurs publiés, tels quels : tout
-est compilé en `-fwasm-exceptions -sSUPPORT_LONGJMP=wasm`, et le module lie lui-même
-ce que le solveur n'exporte pas (`libc++`, `libc++abi`, `libunwind`, et les objets
-`emscripten_setjmp.o` et `__c_longjmp.o` de `libemcc`). Le tag `__c_longjmp` qui
-manquait à `libmupdf` est alors dans le module. Un module qui apporte sa
-bibliothèque C++ doit l'isoler de celle du solveur (`-Bsymbolic` et un autre espace de
-noms, voir `libcdr/CMakeLists.txt`) : un symbole défini des deux côtés est pris chez
-le solveur, sans un mot, et les images perdaient ainsi leurs derniers octets. À essayer sur `libmupdf` : 6 formats.
-Sa licence (AGPL) est à trancher avant toute publication.
+Pour CBR et CB7, une voie : `unarr` (LGPL-3.0) pour ouvrir l'archive, puis les décodeurs
+d'image déjà publiés pour les pages.
 
 Pour DjVu, il faut soit un solveur construit avec `-pthread`, soit un correctif de
 DjVuLibre qui décode sans thread, comme pour `davs2`.
@@ -274,8 +285,8 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 - **Texte et balisage** : TXT, MD, HTML/XHTML, XML, CSV, LOG, TeX, Troff, INFO,
   DocBook, DITA, N-Triples… — ils s'affichent, ils ne se décodent pas.
-- **Livres et publications** : EPUB, MOBI, KPUB, BBeB — du HTML empaqueté ;
-  MuPDF les rendrait (voir §2), mais un rendu de page n'est pas leur usage.
+- **Livres et publications** : KPUB, BBeB — du HTML empaqueté, sans lecteur
+  libre. EPUB, FB2 et MOBI sont au §1 : leur première page est rendue.
 - **Conteneurs déjà démuxés** : AVI, MKV, MOV, MP4, ASF, OGG, WebM, 3GP —
   le contenu dépend du codec transporté.
 - **Métadonnées et annexes** : Exif (la bibliothèque `libexif` est construite,
@@ -290,16 +301,12 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~140 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
-| Bloqués par le runtime, filtre déjà écrit | 7 (§2) |
+| Supportés | ~147 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Bloqués par le runtime, filtre déjà écrit | 2 bibliothèques (§2) |
 | Bibliothèque prête, filtre à écrire | 1 (§3) |
 | Décodeur libre existant, à intégrer | ~8 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
-
-Le prochain gain le plus important est **MuPDF** : XPS, OpenXPS, CBZ, EPUB, FB2 et
-MOBI, dont le filtre est écrit et les signaux générés, avec la méthode de `libcdr`
-(voir §2), sans reconstruire le solveur.
 
 Hors de la page Wikipedia, les musiques de jeux vidéo (NSF, GBS, SPC, VGM,
 AY, HES, KSS, SAP, aujourd'hui bloquées au §2 par game-music-emu) ont une
