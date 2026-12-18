@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, nativeImage, nativeMedia } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, nativeImage, nativeMedia, sourceForSolver } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -278,8 +278,9 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
         wasmBinaryFile: wasmBinaryFile,
         // this.src, not the raw attribute: the compositor resolves the source
         // inside GPAC's own virtual filesystem, so it needs the absolute form
-        // computed in connectedCallback.
-        src: this.src,
+        // computed in connectedCallback. The compositor takes the URL as
+        // it is; only the plain decode goes through the name fix-up.
+        src: this.getAttribute("interactive") == "" || this.getAttribute("vr") == "" ? this.src : sourceForSolver(this.src),
         interactive : this.getAttribute("interactive")  == "",
         vr : this.getAttribute("vr")  == "",
         /* use-webcodec        -> encoder and decoder

@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -303,7 +303,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
 
                 },
                 wasmBinaryFile: wasmBinaryFile,
-                src : src,
+                src : sourceForSolver(src),
                 dst: decodeOnly ? null : "out.mp4",
                 decodeOnly: decodeOnly,
                 /* preload-source : source chargee en memoire avant la session

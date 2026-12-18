@@ -15,7 +15,7 @@ test le vérifie.
 ## 1. Supporté aujourd'hui
 
 **Image** — PNG, JPEG (et ses procédés 12 bits, sans perte et hiérarchique), JPEG XT (HDR, 16 bits, sans perte, transparence), JPEG 2000 (et HTJ2K, partie 15), JPEG XL, **JPEG XS** (`.jxs`, et en MP4 côté vidéo), BMP/DIB, TIFF, GIF (image et
-animation), WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
+animation), **APNG**, WebP, AVIF, HEIF/HEIC, BPG, QOI, JPEG-LS, **JPEG XR**, **PGF**,
 FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
 **PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**, **OpenEXR**,
@@ -149,7 +149,20 @@ autres codecs RealAudio non. DSD (`.dsf`, `.dff`, depuis le 15 décembre
 mêmes bits lus que WavPack, et sous 18 kHz à 0,7 pas de 16 bits du son exact de
 ces bits, calculé par FFT, sur sept fichiers (DSD64 et DSD128, mono à 5.1). Le
 décodeur d'ffmpeg, dérivé de `dsd2pcm`, n'est pas une référence indépendante.
-Le DFF compressé en DST est refusé avec un message.
+Le DFF compressé en DST est refusé avec un message. Dialogic VOX (`.vox`,
+`libvox`, décodeur écrit dans le filtre d'après la note d'application de
+Dialogic, 8 kHz par défaut comme SoX) : identique échantillon par échantillon
+à SoX et à ffmpeg. Publié le 18 décembre 2026 avec aptX et G.729 (voir
+`CODECS_STATUS.md`).
+
+**APNG** (`apng`, filtre `apngdec`, publié le 18 décembre 2026) : chaque image
+est décodée par libpng puis composée selon ses modes de remplacement et de
+mélange ; une image par paquet côté vidéo, la première côté `<img>`. Toutes les
+images sont identiques à celles d'ffmpeg et de Pillow sur le fichier d'ffmpeg,
+à 0,5 près d'un compositeur flottant écrit d'après la spécification sur celui
+de Pillow, et les 61 images de la suite de Philip Taylor donnent ce qu'elle
+attend, sauf le gamma. Un fichier abîmé est refusé (il gelait la page avant
+`gf_filter_setup_failure`).
 
 **Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG,
@@ -245,12 +258,11 @@ en sont sortis : voir `CODECS_STATUS.md`.
 | Format | Décodeur autonome |
 |---|---|
 | Dirac / VC-2 | `vc2-reference` (BBC) |
-| APNG | libpng + le patch APNG |
 | VTF | VTFLib — **construit mais inutilisable** : réclame `libtxc_dxtn`, absent du dépôt |
 | NITF | `nitro` — **construit mais inutilisable** : coda-oss refuse une cible 32 bits (`Unexpected Pointer Size: 4 Bytes`) |
 | RealAudio (Cook) | `libcook` de Rockbox : comme pour WMA (passé au §1 le 13 décembre 2026), seule la colle de lecture appelle l'API codec de Rockbox, pas le cœur décodeur. Le conteneur est déjà lu par `rmdmx` (RealAudio AC-3, 13 décembre 2026), qui reconnaît Cook ; il manque un signal publiable, aucun encodeur libre n'existant (`real/ra_cook.rm` de FATE, contenu et droits inconnus) |
 | Shorten | implémentations éparses, à évaluer |
-| VOX (ADPCM Dialogic) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut, la page ne sachant pas passer d'argument de filtre. Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
+| ~~VOX (ADPCM Dialogic)~~ — fait le 18 décembre 2026 (`libvox`, §1) | `libsndfile` sait le lire, mais le filtre `libsndfile` ne le déclare pas : flux nu sans en-tête, dont la fréquence serait à fixer par défaut, la page ne sachant pas passer d'argument de filtre. Les dix autres formats de libsndfile sont passés au §1 le 8 décembre 2026 |
 
 ---
 
@@ -303,10 +315,10 @@ Ces entrées de la page ne sont pas des flux à décoder :
 
 | | Formats |
 |---|---|
-| Supportés | ~148 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
+| Supportés | ~150 (dont ~500 variantes rétro via RECOIL et ~90 tracker via libxmp) |
 | Bloqués par le runtime, filtre déjà écrit | 2 bibliothèques (§2) |
 | Bibliothèque prête, filtre à écrire | 0 (§3) |
-| Décodeur libre existant, à intégrer | ~8 (§4) |
+| Décodeur libre existant, à intégrer | ~6 (§4) |
 | Sans implémentation libre | ~54 (§5) |
 | Hors périmètre | ~120 (§6) |
 

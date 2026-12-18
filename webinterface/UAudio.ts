@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -271,7 +271,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
 
                 },
                 wasmBinaryFile: wasmBinaryFile,
-                src: src,
+                src: sourceForSolver(src),
                 dst: "out." + this.out,
                 /* preload-source : source chargee en memoire avant la session, comme
                  * pour la video ; sans cela httpin la telecharge pendant la session et

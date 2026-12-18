@@ -329,5 +329,41 @@ function isConsoleRelay(core): boolean {
     return typeof core.printErr === "string" && core.printErr.indexOf("WORKER CONSOLE.") === 0;
 }
 
+/* The source as the solver must receive it, for a file name with a space, a
+ * colon or another character outside [A-Za-z0-9._-].
+ *
+ * The minimal solver's loader fetches src, then writes it to its in-memory
+ * file system under the last path segment of the URL - still percent-encoded,
+ * "a%20b.qoi" - and gives that name to GPAC with -i. GPAC turns "%20" back
+ * into a space when it resolves the path (gf_url_concatenate), looks for
+ * "a b.qoi", finds nothing and creates no source filter: the session ends
+ * with "Filters not connected: fout" and no message naming the source. A ':'
+ * would be read as a filter option separator instead.
+ *
+ * That loader is part of solvers already published, so the name is fixed
+ * here: fetch() never sends the fragment, and the loader takes what follows
+ * the last '/', so "#/a_b.qoi" changes nothing on the wire and gives GPAC a
+ * name it reads as it is. The full solver reads src through httpin, which
+ * already accepted such names and ignores this fragment; its preload path
+ * cleans the name the same way. A src that already carries a fragment is
+ * left as it is: the fragment may be meant for GPAC. */
+function sourceForSolver(src: string): string {
+    if (!src || src.indexOf("#") >= 0) return src;
+    let url: URL;
+    try {
+        url = new URL(src, document.baseURI);
+    } catch (e) {
+        return src;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return src;
+    const last = url.pathname.split("/").pop() || "";
+    if (/^[A-Za-z0-9._-]*$/.test(last)) return src;
+    let name = last;
+    try {
+        name = decodeURIComponent(last);
+    } catch (e) { }
+    return src + "#/" + name.replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
 export {addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, isConsoleRelay, UniversalFn,
-    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia};
+    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia, sourceForSolver};

@@ -63,7 +63,7 @@ décodeur autonome auditable derrière chaque format.
 
 **Audio** — PCM, MP1/MP2/MP3, AAC (LC et HE), **xHE-AAC / USAC**, **MPEG-H 3D Audio**, Vorbis, Opus, **Speex**, **ALAC**,
 **GSM 06.10**, **SBC**, **LC3**, **TTA**, **Codec 2**, **iLBC**,
-**G.711 / G.721 / G.723**, **G.722**, **G.726**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
+**G.711 / G.721 / G.723**, **G.722**, **G.726**, **G.729 A/B**, **aptX / aptX HD**, **VOX**, **SILK**, **iSAC**, AC-3 et E-AC-3, DTS
 Coherent Acoustics, AMR-NB et AMR-WB, Musepack, WavPack, FLAC, Monkey's Audio,
 ADPCM (via les conteneurs), **les ADPCM de jeux vidéo** (CRI ADX, PS-ADPCM,
 Nintendo DSP, IMA de Ubisoft et High Voltage, Argonaut… via vgmstream), MIDI, et les formats tracker (MOD, XM, S3M, IT et
@@ -939,9 +939,9 @@ la colonne brevets est l'estimation à porter dans le champ `patents` du paquet,
 
 | Codec | Bibliothèque autonome | Licence | Brevets | À prévoir |
 |---|---|---|---|---|
-| **aptX, aptX HD** | `libfreeaptx` | LGPL-2.1+ | under-review | flux nu sans en-tête : fréquence par défaut, la page ne sachant pas passer d'argument de filtre ; projet en maintenance |
+| ~~**aptX, aptX HD**~~ | `libfreeaptx` | LGPL-2.1+ | under-review | **fait le 18 décembre 2026** : 24 bits stéréo, 48 kHz par défaut ; identique échantillon par échantillon aux décodeurs d'ffmpeg, décalés des 90 échantillons de latence que libfreeaptx retire |
 | **LDAC** | `libldacdec` | MIT | under-review | se dit lui-même « early stage » ; signal de test via l'encodeur `libldac` d'AOSP |
-| **G.729 A/B** | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | GPL-3 : vérifier la compatibilité avec le registre |
+| ~~**G.729 A/B**~~ | `bcg729` | GPL-3.0 (ou commerciale) | expirés pour l'essentiel | **fait le 18 décembre 2026** (`libbcg729`, publié sous GPL-3.0) : `.g729` brut et flux série `.bit` de l'UIT ; les 16 séquences des vecteurs de test G.729A/B redonnées à l'échantillon près, 20,9 dB face au décodeur G.729 (non Annex A) d'ffmpeg |
 | **Lyra / Lyra V2** | `google/lyra` | Apache-2.0 | royalty-free | **déconseillé** : TFLite et Bazel, aucune activité depuis 2024 |
 
 Deux entrées du §4 n'étaient pas des codecs à part : **SBC XQ** et
@@ -1049,7 +1049,7 @@ LDAC, Lyra, MPEG-H 3D Audio, VC-5, JPEG XS et Hap ont quitté cette liste le
 
 | | Codecs |
 |---|---|
-| Supportés | ~70 |
+| Supportés | ~73 |
 | Adressables, bibliothèque autonome existante | ~12 (§2, dont 16 reclassés le 8 décembre 2026, MPEG-H, vgmstream, G.722, Hap, CineForm, JPEG XS, LCEVC et Smacker faits depuis) |
 | Libres mais seulement dans ffmpeg | ~190 (§3) |
 | Sans implémentation libre | ~80 (§4) |
@@ -1060,7 +1060,7 @@ Faits depuis : **Speex**, **ALAC**, **GSM 06.10**, **SBC**, **LC3**,
 **iLBC**, **G.711 / G.721 / G.723**, **Motion JPEG**, **Motion JPEG 2000**,
 **H.261**, **H.263** et **H.264** (le filtre existait mais ne décodait rien),
 **SILK**, **iSAC**, **FFV1**, **G.726**, **xHE-AAC / USAC**, **MPEG-H 3D Audio**, les
-**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm**, **JPEG XS**, **LCEVC** et **Smacker**. Il ne restait alors du §2 que **VC-2
+**ADPCM de jeux vidéo** (vgmstream), **G.722**, **Hap**, **CineForm**, **JPEG XS**, **LCEVC**, **Smacker**, **aptX / aptX HD**, **G.729 A/B** et **VOX**. Il ne restait alors du §2 que **VC-2
 profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
