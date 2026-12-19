@@ -52,7 +52,9 @@ de traits), sur 4 bandes dessinées décodées par Pillow, et par relecture des 
 Tesseract. 308 documents locaux : Chrome et le natif s'accordent (264 au pixel près, 19 à
 0,2 % des pixels au plus, 25 fichiers invalides refusés des deux côtés). 2 500 documents
 abîmés : un seul arrêt, corrigé. Les images JPEG XR passent par jxrlib, MuPDF n'ayant
-pas de décodeur libre pour elles. **Reste en dehors** : CBR et CB7, les livres protégés, la
+pas de décodeur libre pour elles ; depuis la 1.0.1, avec le `jxrlib.patch` du filtre `libjxr`
+(lectures et écritures hors limites sur des fichiers abîmés). Les couleurs étaient déjà justes :
+le lecteur de `libmupdf` n'a jamais eu l'inversion du rouge et du bleu corrigée dans `libjxr` 1.0.10. **Reste en dehors** : CBR et CB7, les livres protégés, la
 compression HUFF/CDIC, AZW3 et KFX. **Licence AGPL** pour tout le module.
 
 **CorelDRAW** (`libcdr`, filtre `cdrdec`, 16 décembre 2026) sort des quatre
