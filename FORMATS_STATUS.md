@@ -20,11 +20,11 @@ FLIF, JBIG, JBIG2, ICNS, DDS (BC1→BC7), MNG/JNG, **PSD/PSB/PDD**, **XCF**,
 IFF/ILBM, Degas PI1/PC1, **MSP** (plus ~500 formats rétro via RECOIL),
 **PCX**, **TGA**, **SGI/RGB**, **PNM (PBM/PGM/PPM)**, **XBM**, **OpenEXR**,
 **PAM**, **XPM**, **XWD**, **Sun Raster**, **WBMP**, **Radiance HDR**,
-**FITS**, **KTX2/Basis Universal**,
+**FITS**, **KTX2/Basis Universal**, **DICOM**,
 RAW appareils (NEF, CR2/CR3, ARW, DNG, ORF, RAF, RW2, PEF, SRF…), PDF, **CorelDRAW (CDR, CDT, CMX)**,
 **XPS/OpenXPS**, **CBZ/CBT**, **EPUB**, **FictionBook (FB2)**, **Mobipocket (MOBI, PRC)**.
 
-Les onze formats en gras ont été ajoutés en dernier. Chacun est vérifié contre
+Les formats en gras sont les derniers ajoutés. Chacun est vérifié contre
 une seconde implémentation, et l'écart mesuré est nul partout où le format le
 permet :
 
@@ -129,6 +129,28 @@ bibliothèque, HDR compris, et Chrome identique au natif avec les deux solveurs 
 7 500 fichiers abîmés, sous AddressSanitizer : un défaut de la bibliothèque (son propre outil plante
 dessus) quand une ligne du résiduel manque, corrigé par `libjpeg-xt.patch`. **Reste en dehors** : le
 CMJN et les images de plus de trois composantes. **Licence GPL-3.0** pour tout le module.
+
+**DICOM** (`dicom`, filtre `dcmdmx`, et `greywin`, 20 décembre 2026) : un démultiplexeur qui renvoie
+vers les décodeurs existants, et un filtre de fenêtrage séparé. `dcmdmx` lit le fichier (syntaxes
+implicite, explicite petit et gros-boutiste, compressée par deflate ; séquences de longueur
+indéfinie) et la première image : il décode lui-même les pixels non compressés et le RLE, et passe
+le flux JPEG (baseline, 12 bits, sans perte) à `libjpegxt`, JPEG-LS à `libcharls`, JPEG 2000 et HTJ2K
+à `openjpeg`. La couleur sort en RGB (planaire entrelacé, YBR_FULL et 4:2:2 convertis, palette
+appliquée) ; le gris sort sur 16 bits, avec la mise à l'échelle et la fenêtre du fichier en
+propriétés, et `greywin` — que la session insère d'elle-même — masque, étend le signe, applique les
+LUT de modalité et de VOI (LINEAR, LINEAR_EXACT, SIGMOID), inverse le MONOCHROME1 et sort du RGB ;
+sans fenêtre, la plage min-max. Le format 16 bits gris et l'identifiant JPEG-LS, absents de GPAC,
+sont partagés par valeur avec les trois décodeurs, qui les acceptent depuis `openjpeg` 1.0.11,
+`libjpegxt` 1.0.1 et `libcharls` 1.0.10 (lequel sort aussi désormais en RGB les `.jls` en gris, qui ne
+s'affichaient pas). Dix-huit fichiers (`tools/gen_dicom_samples.py`, mire du projet écrite par
+pydicom puis convertie par DCMTK 3.7.1 et OpenJPEG, sans donnée de patient) : pixels natifs et RLE
+**identiques** à pydicom ; images affichées **identiques** à `dcm2img` de DCMTK, sauf les deux JPEG avec
+perte (3/255 en baseline, 1/255 en 12 bits, deux DCT inverses) ; JPEG 2000, que DCMTK libre ne lit pas,
+identique à Pillow. L'arrondi de la fenêtre et la conversion YBR, que le standard laisse ouverts,
+suivent l'arithmétique de DCMTK. 7 200 fichiers abîmés sous AddressSanitizer : un défaut (profondeur
+de palette aberrante), corrigé. **Restent en dehors** : les images multiples (la première seule est
+montrée), la palette compressée ; le JPEG-LS demande le solveur complet, et un flux JPEG-LS abîmé
+arrête `libcharls` au lieu d'être refusé (CharLS signale ses erreurs par exception).
 
 **Audio** — WAV/PCM, AIFF, FLAC, MP1/MP2/MP3, AC-3, AAC (xHE-AAC / USAC compris
 depuis le 8 décembre 2026, `libfdkaac`), MPEG-H 3D Audio (`libmpeghdec`), Vorbis, Opus, MIDI,
