@@ -401,6 +401,28 @@ déjà cadré : le graphe se résout au
 court-circuité par `mp4mx`. Profil Constrained Baseline uniquement, ce qui est
 le périmètre de h264bsd et non une limite du portage.
 
+Les profils **Main** et **High**, ceux de la plupart des fichiers H.264, sont
+venus le 2026-12-20 avec deux filtres construits sur le même modèle de maillon :
+
+- `edge264` (tvlabs/edge264, BSD-3, tag `pre-1.0`, SIMD WebAssembly) :
+  CABAC, images B, prédiction pondérée, transformée 8×8, matrices de
+  quantification. **Identique octet pour octet à ffmpeg** sur les quatre flux
+  progressifs essayés, dont 4 s d'une captation 1080p (96 images). C'est lui
+  qui rend lisibles en 360 les vidéos NBA de `test_signals/live360`
+  (démo `h264-360`).
+- `openh264` (cisco/openh264, BSD-2, v2.7.0, partie décodeur en C++ sans
+  assembleur) : exact sur Constrained Baseline, mais **pas sur les images B** :
+  des macroblocs prédits en mode direct sortent différents, et l'erreur se
+  propage aux images qui les référencent (au plus 2/255 sur les mires,
+  jusqu'à 23/255 sur 91 des 96 images de la captation 1080p). Un build natif
+  donne les mêmes images : c'est la bibliothèque. Après une référence perdue,
+  il ne rend plus rien jusqu'à l'image propre suivante.
+
+Les deux refusent l'entrelacé au `configure_pid` (`testcard_tff.mp4`), ce qui
+laisse la session essayer un autre décodeur, et gardent leurs threads éteints.
+Leurs tests demandent `out=yuv` à la balise image : la sortie est l'image
+décodée elle-même, comparée par hachage, et non un réencodage.
+
 **SILK**, **iSAC** et **FFV1** étaient les trois dernières entrées du §2, et
 chacune a demandé une réponse différente de celle que ce document annonçait.
 

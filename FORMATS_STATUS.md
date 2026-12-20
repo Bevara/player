@@ -188,11 +188,22 @@ de Pillow, et les 61 images de la suite de Philip Taylor donnent ce qu'elle
 attend, sauf le gamma. Un fichier abîmé est refusé (il gelait la page avant
 `gf_filter_setup_failure`).
 
-**Vidéo** — MPEG-1/2, H.264, HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
+**Vidéo** — MPEG-1/2, H.264 (**Main et High** depuis le 20 décembre 2026), HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG,
 **MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**, **DV (DV, DIF)**, et dans les AVI et
 MOV anciens **Cinepak, Microsoft Video 1 et RLE, QuickTime Animation, RPZA et SMC** ;
 **Autodesk Animator (FLI, FLC, FLX)** ; **Apple ProRes 422 et 4444** dans les MOV.
+
+H.264 Main et High (`edge264` et `openh264`, 20 décembre 2026) : jusque-là, seul le
+Constrained Baseline se décodait (`h264bsd`), alors que la plupart des fichiers H.264
+sont en Main ou en High. `edge264` est **identique à ffmpeg** octet pour octet sur
+les quatre flux progressifs essayés, dont une captation 1080p ; c'est lui qui rend
+lisibles les vidéos 360 NBA de `test_signals/live360` (démo `h264-360`, avec
+`#LIVE360` dans l'adresse). `openh264` (Cisco) n'est exact que sur Constrained
+Baseline : sur les images B en mode direct, il s'écarte, jusqu'à 23/255 sur la
+captation. **Restent en dehors** : l'entrelacé (PAFF, MBAFF), le 4:2:2, le 4:4:4
+et plus de 8 bits, refusés au `configure_pid` par les deux filtres. Voir
+`CODECS_STATUS.md`.
 
 DV (`libdv`, 16 décembre 2026), la vidéo des caméscopes MiniDV et Digital8 : fichiers
 bruts, AVI de type 1 (le son reste dans les images) et de type 2, MOV. Le HDV est du
