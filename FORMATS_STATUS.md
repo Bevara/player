@@ -54,8 +54,21 @@ Tesseract. 308 documents locaux : Chrome et le natif s'accordent (264 au pixel p
 abîmés : un seul arrêt, corrigé. Les images JPEG XR passent par jxrlib, MuPDF n'ayant
 pas de décodeur libre pour elles ; depuis la 1.0.1, avec le `jxrlib.patch` du filtre `libjxr`
 (lectures et écritures hors limites sur des fichiers abîmés). Les couleurs étaient déjà justes :
-le lecteur de `libmupdf` n'a jamais eu l'inversion du rouge et du bleu corrigée dans `libjxr` 1.0.10. **Reste en dehors** : CBR et CB7, les livres protégés, la
+le lecteur de `libmupdf` n'a jamais eu l'inversion du rouge et du bleu corrigée dans `libjxr` 1.0.10. **Reste en dehors** : les livres protégés, la
 compression HUFF/CDIC, AZW3 et KFX. **Licence AGPL** pour tout le module.
+
+**CBR et CB7** (`libarchive`, filtre `comicdmx`, 21 décembre 2026) : un démultiplexeur qui ouvre
+l'archive et passe la première page, telle quelle, au décodeur de son format
+(`with="libarchive_1;libjpeg_1;libpng_1;libwebp_1"`), reconnu à ses premiers octets et non à son
+nom. Deux bibliothèques se partagent le travail : `unarr` 1.2.1 pour le RAR jusqu'à la version 4,
+archives solides comprises (`libarchive` s'arrête à leur deuxième fichier) ; `libarchive` 3.8.11 pour
+le RAR 5, qu'`unarr` ne lit pas, le 7z, et les ZIP ou TAR nommés `.cbr`. Aucun code de RAR ni
+d'UnRAR. Page extraite identique à l'octet à l'image archivée sur les quatre signaux ; les 24
+fichiers RAR 4 du corpus de `libarchive` que les deux bibliothèques lisent sont identiques ;
+480 000 archives abîmées en natif sans une faute. `unarr.patch` corrige des distances fausses
+quand un fichier change de table de codes. **Restent en dehors** : les pages suivantes, les archives
+protégées, en plusieurs volumes ou en Zstandard, le CBA (ACE) ; le RAR 2.x n'a pas pu être vérifié,
+faute de fichier.
 
 **CorelDRAW** (`libcdr`, filtre `cdrdec`, 16 décembre 2026) sort des quatre
 sections de la page (c'est du dessin vectoriel), mais se montre comme un document.
@@ -262,9 +275,6 @@ C++ `libc++`, `libc++abi`, `libunwind`). Un module qui apporte sa bibliothèque 
 l'isoler de celle du solveur (`-Bsymbolic` et un autre espace de noms, voir
 `libcdr/CMakeLists.txt`) : un symbole défini des deux côtés est pris chez le solveur, sans
 un mot.
-
-Pour CBR et CB7, une voie : `unarr` (LGPL-3.0) pour ouvrir l'archive, puis les décodeurs
-d'image déjà publiés pour les pages.
 
 Pour DjVu, il faut soit un solveur construit avec `-pthread`, soit un correctif de
 DjVuLibre qui décode sans thread, comme pour `davs2`.
