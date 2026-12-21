@@ -401,6 +401,27 @@ déjà cadré : le graphe se résout au
 court-circuité par `mp4mx`. Profil Constrained Baseline uniquement, ce qui est
 le périmètre de h264bsd et non une limite du portage.
 
+**Vidéo 360 : OMAF et tuiles SRD** (2026-12-21, `mm_solver_1.0.11`). GPAC n'a pas
+d'OMAF : ni dans le code, ni dans l'historique, ni dans la documentation de son
+dépôt. `isobmff/omaf.c` lit `povd` (`prfr`, `rwpk`, `rotn`) et `stvi`, et passe les
+régions au compositeur, qui les pose sur la sphère (`mesh_new_omaf`). Les tuiles SRD y
+étaient prévues mais affichées un quart de tour à côté, parfois sous l'image réduite de
+l'ensemble, ou arrêtées alors qu'on les voyait.
+
+Vérification : une scène définie sur la sphère (`tools/gen_omaf_samples.py`) donne à la
+fois les fichiers et la vue attendue, calculée sans lecteur. De face, l'écart va de 26 à
+28 dB selon la projection, bruit du codage et du filtrage compris ; une autre face ou un
+quart de tour tombe sous 17 dB. La disposition du cube a été comparée au filtre `v360`
+d'ffmpeg, la lecture des tuiles HEVC à GPAC 2.4 et celle des tuiles AVC à ffmpeg.
+**Restent incertains**, faute d'un fichier OMAF produit ailleurs : l'ordre des trois
+rotations (texte et formule de la norme se contredisent, le texte est suivi) et les
+symétries des transformations 4 et 6. Hors périmètre : la deuxième vue d'une stéréo, le
+fisheye, les métadonnées de vue initiale, les tuiles VVC.
+
+À plat, le compositeur convertit toute vidéo en BT.601, HD comprise : les couleurs d'une
+vidéo BT.709 affichée dans un `<canvas>` s'écartent, jusqu'à 26/255. Antérieur à ce
+travail, non corrigé.
+
 Les profils **Main** et **High**, ceux de la plupart des fichiers H.264, sont
 venus le 2026-12-20 avec deux filtres construits sur le même modèle de maillon :
 

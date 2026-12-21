@@ -1,4 +1,5 @@
 import urlExist from 'url-exist';
+import type { Metadata, MetadataOptions } from './Metadata';
 
 async function test_url(directories, url){
     const filter_directories = directories.filter(x => x !="");
@@ -132,6 +133,9 @@ declare interface UniversalFn {
 
     set enable_reporting(value :boolean);
     get decodingPromise();
+
+    /* what the file says of itself, see Metadata.ts */
+    metadata(options? : MetadataOptions) : Promise<Metadata>;
 }
 
 
@@ -154,9 +158,26 @@ function launchNoWorker(self, script, message, resolve) {
     }
 
     async function init() {
-        self._messageHandlerNoWorker = await (window as any)[self.core]();
-        const res = await self._messageHandlerNoWorker({data:message}); 
-        self.processMessages(self, res, resolve);
+        try {
+            /* the element was removed from the page while the solver loaded */
+            if (message.running?.abandoned) return;
+            const handler = await (window as any)[self.core]();
+            if (message.running?.abandoned) return;
+            self._messageHandlerNoWorker = handler;
+            if (message.running) message.running.handler = handler;
+            /* a copy: a function in the message of the tag would keep it from
+             * being posted to a worker later */
+            const data = message.metadata && self.metadataState
+                ? { ...message, onMetadata: (found, reason) => self.metadataState.told(found, reason) } : message;
+            const res = await handler({data:data});
+            if (!res && self.onSessionError) self.onSessionError(new Error("the solver or one of its filters does not load"));
+            await self.processMessages(self, res, resolve);
+        } catch (e) {
+            /* the solver or a filter that does not load, a session that
+             * throws: told to whoever waits for the metadata */
+            if (self.onSessionError) self.onSessionError(e instanceof Error ? e : new Error(String(e)));
+            throw e;
+        }
     }
 
     const scripts = document.querySelectorAll(`script[src$="${script}"]`);
@@ -172,6 +193,9 @@ function launchNoWorker(self, script, message, resolve) {
         const script_elt = document.createElement('script');
         script_elt.src = script;
         addLoadEvent(script_elt, init);
+        script_elt.addEventListener('error', () => {
+            if (self.onSessionError) self.onSessionError(new Error("cannot load " + script));
+        });
         document.head.appendChild(script_elt);
         self.script = script_elt;
     }

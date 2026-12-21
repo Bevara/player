@@ -1,5 +1,6 @@
 import JSZip = require("jszip");
 import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeImage, sourceForSolver, bvrSource, loaderReadsSource } from "./UniversalFns";
+import { MetadataState, readMetadata, isMetadataMessage, Metadata, MetadataOptions } from "./Metadata";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -48,6 +49,20 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
     return this._decodingPromise;
   }
 
+  /* What the file says of itself: camera, date, patient... - see Metadata.ts.
+   * A promise that always settles, whenever it is asked for: before the
+   * decoding, during it or after it. The "metadata" event tells when they
+   * arrive. */
+  metadata(options?: MetadataOptions): Promise<Metadata> {
+    return this.metadataState.metadata(options);
+  }
+
+  private metadataState = new MetadataState(this, async source => {
+    const session = await this.universal_decode(source) as any;
+    return session ? readMetadata(this, session.js, session.message) : { available: false, reason: "native" };
+  });
+  onSessionError = (e: Error) => this.metadataState.fail(e);
+
   async convertWithCanvas(format, blob) {
     const res = blob;
     const props = await this.properties(["width", "height"]);
@@ -89,12 +104,15 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
 
   async dataURLToSrc(blob, cached) {
     if (!blob) return;
-    if (this.useCache && this.cache && !cached) {
-      this.cache.put(this.src, new Response(blob));
+    /* rgb and rgba are bare pixels: the cache keeps the picture made of them,
+     * as it is shown. The pixels alone came back without their size, and the
+     * image stayed empty. */
+    if (!cached && (this.out == "rgb" || this.out == "rgba")) {
+      blob = await this.convertWithCanvas(this.out, blob);
     }
 
-    if (this.out == "rgb" || this.out == "rgba") {
-      blob = await this.convertWithCanvas(this.out, blob);
+    if (this.useCache && this.cache && !cached) {
+      this.cache.put(this.src, new Response(blob));
     }
 
     this.srcset = URL.createObjectURL(blob);
@@ -124,6 +142,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
     }
 
     if (("exit_code" in core) && !isConsoleRelay(core)) {
+      self.metadataState.ended(core, self.useCache && self.cache);
       if (core.timings) {
         self.timings = core.timings;
       }
@@ -182,7 +201,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
       this.worker.postMessage(message);
 
       this.worker.addEventListener('message', m => {
-        resolve(m.data);
+        if (!isMetadataMessage(m.data)) resolve(m.data);
       });
     });
   }
@@ -193,7 +212,12 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
     if (worker) {
       worker.postMessage(message);
 
+      worker.addEventListener('error', e => this.metadataState.fail(new Error("the worker failed: " + e.message)));
       worker.addEventListener('message', m => {
+        if (isMetadataMessage(m.data)) {
+          this.metadataState.told(m.data.metadata, m.data.metadataError);
+          return;
+        }
         this.processMessages(this, m.data, resolve);
       });
     }
@@ -201,17 +225,21 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
     this.worker = worker;
   }
 
-  async universal_decode(): Promise<string> {
-    this.start = performance.now();
-    return new Promise(async (main_resolve, main_reject) => {
-      if (this.useCache) {
+  async universal_decode(metadataOf?: string): Promise<string> {
+    if (!metadataOf) this.start = performance.now();
+    return this.metadataState.watch(!metadataOf, async (main_resolve, main_reject) => {
+      const source = metadataOf || this.src;
+      if (this.useCache && !metadataOf) {
         try {
           this.cache = this.cache || await caches.open('universal-img_' + version);
         } catch (e) { }
-        const cachedImg = this.cache && await this.cache.match(this.src);
-        if (cachedImg) {
+        const cachedImg = this.cache && await this.cache.match(source);
+        /* bare pixels kept by an earlier version: decoded again */
+        const barePixels = (this.out == "rgb" || this.out == "rgba") && cachedImg && cachedImg.headers.get("Content-Type") != "image/png";
+        if (cachedImg && !barePixels) {
           const cachedImgData = await cachedImg.blob();
-          this.dataURLToSrc(cachedImgData, true);
+          this.metadataState.cached(this.cache);
+          await this.dataURLToSrc(cachedImgData, true);
           main_resolve(this.srcset);
           return;
         }
@@ -220,15 +248,15 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
       let mime = "";
       let head_url: URL = null;
       try {
-        head_url = new URL(this.src);
+        head_url = new URL(source);
       } catch { /* src relatif : pas de HEAD, la session le résoudra */ }
       try {
         if (head_url && head_url.protocol === 'blob:') {
           // We can't fetch head of a blob
-          const response = await fetch(this.src);
+          const response = await fetch(source);
           mime = response.headers.get("Content-Type");
         } else if (head_url && (head_url.protocol === 'http:' || head_url.protocol === 'https:')) {
-          const response = await fetch(this.src, { method: 'HEAD' });
+          const response = await fetch(source, { method: 'HEAD' });
           mime = response.headers.get("Content-Type");
         }
       } catch {
@@ -241,23 +269,23 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
          * remplacé au chargement du solveur suivant : les rappels de la requête
          * restée en vol lèvent alors `_get_fetcher is not a function`). Échouer
          * tout de suite, et le dire. */
-        console.log("failed to fetch head of the content " + this.src);
+        console.log("failed to fetch head of the content " + source);
         if (head_url && (head_url.protocol === 'http:' || head_url.protocol === 'https:')) {
-          main_reject(new Error("cannot fetch " + this.src + " (missing, blocked by CORS, or network error)"));
+          main_reject(new Error("cannot fetch " + source + " (missing, blocked by CORS, or network error)"));
           return;
         }
       }
 
 
 
-      let src = this.src;
+      let src = source;
       let js = null;
       let wasmBinaryFile = null;
       let dynamicLibraries: string[] = [];
 
-      if ((this.src && this.src.endsWith(".bvr")) || mime == "application/x-bevara") {
+      if ((source && source.endsWith(".bvr")) || mime == "application/x-bevara") {
         const jszip = new JSZip();
-        const fetched_bvr = await fetch(this.src);
+        const fetched_bvr = await fetch(source);
 
         if (!fetched_bvr.ok) {
           main_reject();
@@ -310,6 +338,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
 
       const message = {
         event: "init",
+        metadata: true,
         module: {
           dynamicLibraries: dynamicLibraries,
           noInitialRun: true,
@@ -339,7 +368,14 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
       };
 
 
+      if (metadataOf) {
+        /* for readMetadata(): the session to run, or none */
+        main_resolve((js ? { js: js, message: message } : null) as any);
+        return;
+      }
+
       if (!js) {
+        this.metadataState.noSolver();
         console.log("Warning! no accessor is used on the universal, using a usual tag instead...");
         main_reject(this.src);
         return;
@@ -360,6 +396,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
 
   connectedCallback() {
     this.benchmode = this.getAttribute("bench") != null;
+    this.metadataState.begin(this.src);
     this._decodingPromise = this.nativeOrUniversal();
   }
 
@@ -368,6 +405,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
   private async nativeOrUniversal(): Promise<string> {
     if (preferNative(this) && await nativeImage(this)) {
       this.native = true;
+      this.metadataState.shownByBrowser();
       this.dispatchEvent(new CustomEvent('native'));
       return this.src;
     }
@@ -375,6 +413,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
   }
 
   disconnectedCallback() {
+    this.metadataState.removed();
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;

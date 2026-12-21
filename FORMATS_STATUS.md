@@ -203,7 +203,7 @@ attend, sauf le gamma. Un fichier abîmé est refusé (il gelait la page avant
 
 **Vidéo** — MPEG-1/2, H.264 (**Main et High** depuis le 20 décembre 2026), HEVC, VVC, AV1, VP8/VP9, Theora, MPEG-4 ASP/Xvid,
 **Smacker (SMK)**, et les conteneurs MP4/3GP/M4V, AVI, WebM/MKV, OGG,
-**MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**, **DV (DV, DIF)**, et dans les AVI et
+**MPEG-TS (TS, M2TS/MTS) et MPEG-PS (VOB, MPG)**, **DV (DV, DIF)**, **DASH (MPD) et HLS (M3U8, segments MP4)**, et dans les AVI et
 MOV anciens **Cinepak, Microsoft Video 1 et RLE, QuickTime Animation, RPZA et SMC** ;
 **Autodesk Animator (FLI, FLC, FLX)** ; **Apple ProRes 422 et 4444** dans les MOV.
 
@@ -249,6 +249,15 @@ des pixels ; `libopusenc` 1.0.11 encode le 5.1 et garde le décalage de départ 
 son, comme `libfaac` ; `libmad` 1.0.11 ne retarde plus le son d'une trame ;
 `libde265` 1.0.11 lit le HEVC d'un TS ; `isobmff` 1.0.10 ne décale plus une vidéo à
 images B recopiée dont le son commence avant l'image.
+
+OMAF et mosaïques 360 en tuiles (21 décembre 2026, `mm_solver_1.0.11` au moins, sur un
+`<canvas>` avec l'attribut `interactive` ; sans lui, l'image est montrée à plat). **OMAF** (ISO/IEC 23090-2) : `isobmff` 1.0.11 lit la projection
+(équirectangulaire ou cube), le rangement par régions, la rotation et la stéréo (une
+seule vue affichée). **SRD** (tuiles d'une session DASH, `#360` à la fin de l'adresse) :
+`dashin` lit le manifeste et cesse de télécharger les tuiles sorties du champ ; `tileagg` recolle
+celles d'une même image HEVC. `dashin` lit aussi le DASH et le HLS ordinaires, sauf le
+HLS en segments TS. Aucun fichier OMAF d'un autre outil n'a été essayé : voir
+`CODECS_STATUS.md`.
 
 Smacker (`libsmacker`, 9 décembre 2026) : images et son **identiques à l'octet**
 à ceux des décodeurs Smacker d'ffmpeg, sur des fichiers de jeux encodés par RAD

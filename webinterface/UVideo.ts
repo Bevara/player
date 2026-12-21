@@ -1,5 +1,6 @@
 import JSZip = require("jszip");
 import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver, mediaSourceType, bvrSource, loaderReadsSource } from "./UniversalFns";
+import { MetadataState, readMetadata, isMetadataMessage, Metadata, MetadataOptions } from "./Metadata";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -76,6 +77,20 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
         return this._decodingPromise;
     }
 
+    /* What the file says of itself: camera, date, patient... - see Metadata.ts.
+     * A promise that always settles, whenever it is asked for: before the
+     * decoding, during it or after it. The "metadata" event tells when they
+     * arrive. */
+    metadata(options?: MetadataOptions): Promise<Metadata> {
+        return this.metadataState.metadata(options);
+    }
+
+    private metadataState = new MetadataState(this, async source => {
+        const session = await this.universal_decode(source) as any;
+        return session ? readMetadata(this, session.js, session.message) : { available: false, reason: "native" };
+    });
+    onSessionError = (e: Error) => this.metadataState.fail(e);
+
     properties(props : string[]){
         const message = {
             event: "get_properties",
@@ -122,6 +137,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
 
     processMessages(self, core, resolve) {
         if (("exit_code" in core) && !isConsoleRelay(core)) {
+            self.metadataState.ended(core, self.useCache && self.cache);
             if (core.timings) {
                 self.timings = core.timings;
                 self.dispatchEvent(new CustomEvent('sessionend', { detail: core.timings }));
@@ -166,7 +182,12 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
         if (worker) {
             worker.postMessage(message);
 
+            worker.addEventListener('error', e => this.metadataState.fail(new Error("the worker failed: " + e.message)));
             worker.addEventListener('message', m => {
+                if (isMetadataMessage(m.data)) {
+                    this.metadataState.told(m.data.metadata, m.data.metadataError);
+                    return;
+                }
                 this.processMessages(this, m.data, resolve);
             });
         }
@@ -174,17 +195,19 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
         this.worker = worker;
     }
 
-    async universal_decode(): Promise<string> {
-        return new Promise(async (main_resolve, main_reject) => {
-            if (this.useCache) {
+    async universal_decode(metadataOf?: string): Promise<string> {
+        return this.metadataState.watch(!metadataOf, async (main_resolve, main_reject) => {
+            const source = metadataOf || this.src;
+            if (this.useCache && !metadataOf) {
                 try {
                     this.cache = this.cache || await caches.open('universal-video_'+version);
                 } catch (e) { }
-                const cachedImg = this.cache && await this.cache.match(this.src);
+                const cachedImg = this.cache && await this.cache.match(source);
                 if (cachedImg) {
                     /* typed again: an entry stored before the output had a
                      * type reads back as application/octet-stream */
                     const cachedImgData = new Blob([await cachedImg.blob()], { type: outputType });
+                    this.metadataState.cached(this.cache);
                     this.dataURLToSrc(cachedImgData, true);
                     main_resolve(this.src);
                     return;
@@ -194,35 +217,35 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
             let mime = "";
             let head_url: URL = null;
             try {
-              head_url = new URL(this.src);
+              head_url = new URL(source);
             } catch { /* src relatif : pas de HEAD, la session le résoudra */ }
             try {
               if (head_url && head_url.protocol === 'blob:') {
                 // We can't fetch head of a blob
-                const response = await fetch(this.src);
+                const response = await fetch(source);
                 mime = response.headers.get("Content-Type");
               } else if (head_url && (head_url.protocol === 'http:' || head_url.protocol === 'https:')) {
-                const response = await fetch(this.src, { method: 'HEAD' });
+                const response = await fetch(source, { method: 'HEAD' });
                 mime = response.headers.get("Content-Type");
               }
             } catch {
-              console.log("failed to fetch head of the content " + this.src);
+              console.log("failed to fetch head of the content " + source);
               if (head_url && (head_url.protocol === 'http:' || head_url.protocol === 'https:')) {
-                main_reject(new Error("cannot fetch " + this.src + " (missing, blocked by CORS, or network error)"));
+                main_reject(new Error("cannot fetch " + source + " (missing, blocked by CORS, or network error)"));
                 return;
               }
             }
 
 
 
-            let src = this.src;
+            let src = source;
             let js = null;
             let wasmBinaryFile = null;
             let dynamicLibraries: string[] = [];
 
-            if ((this.src && this.src.endsWith(".bvr")) || mime == "application/x-bevara") {
+            if ((source && source.endsWith(".bvr")) || mime == "application/x-bevara") {
                 const jszip = new JSZip();
-                const fetched_bvr = await fetch(this.src);
+                const fetched_bvr = await fetch(source);
 
                 if (!fetched_bvr.ok) {
                     main_reject("");
@@ -305,6 +328,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
 
             const message: any = {
                 event:"init",
+                metadata: true,
                 module: {
                     dynamicLibraries: dynamicLibraries ,
                     noInitialRun: true,
@@ -356,7 +380,14 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
                 test : this.getAttribute("test")
             };
 
+            if (metadataOf) {
+                /* for readMetadata(): the session to run, or none */
+                main_resolve((js ? { js: js, message: message } : null) as any);
+                return;
+            }
+
             if (!js){
+                this.metadataState.noSolver();
                 console.log("Warning! no accessor is used on the universal, using a usual tag instead...");
                 main_reject(this.src);
                 return;
@@ -458,6 +489,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     native = false;
 
     connectedCallback() {
+        this.metadataState.begin(this.src);
         this._decodingPromise = this.nativeOrUniversal();
     }
 
@@ -466,6 +498,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     private async nativeOrUniversal(): Promise<string> {
         if (preferNative(this) && await nativeMedia(this)) {
             this.native = true;
+            this.metadataState.shownByBrowser();
             this.dispatchEvent(new CustomEvent('native'));
             this.dispatchEvent(new CustomEvent('ready', { detail: { cached: false, native: true } }));
             return this.src;
@@ -474,6 +507,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     }
 
     disconnectedCallback() {
+        this.metadataState.removed();
         if (this.worker) {
             this.worker.terminate();
             this.worker = null;

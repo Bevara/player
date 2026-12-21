@@ -1,5 +1,6 @@
 import JSZip = require("jszip");
 import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, nativeImage, nativeMedia, sourceForSolver, bvrSource, loaderReadsSource } from "./UniversalFns";
+import { MetadataState, readMetadata, Metadata, MetadataOptions } from "./Metadata";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -41,6 +42,20 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
   get decodingPromise() {
     return this._decodingPromise;
   }
+
+  /* What the file says of itself: camera, date, patient... - see Metadata.ts.
+   * A promise that always settles, whenever it is asked for: before the
+   * decoding, during it or after it. The "metadata" event tells when they
+   * arrive. */
+  metadata(options?: MetadataOptions): Promise<Metadata> {
+    return this.metadataState.metadata(options);
+  }
+
+  private metadataState = new MetadataState(this, async source => {
+    const session = await this.universal_decode(source || this.sourceURL()) as any;
+    return session ? readMetadata(this, session.js, session.message) : { available: false, reason: "native" };
+  });
+  onSessionError = (e: Error) => this.metadataState.fail(e);
 
   get volume() {
     if (this.nativeVideo) return this.nativeVideo.volume;
@@ -142,6 +157,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
      * directement), mais decodingPromise doit se resoudre pour qu'un appelant
      * puisse attendre la fin de la lecture - les bancs de mesure s'en servent. */
     if (("exit_code" in core) && !isConsoleRelay(core)) {
+      self.metadataState.ended(core);
       if (core.timings) {
         self.timings = core.timings;
       }
@@ -173,20 +189,26 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
 
   }
 
-  async universal_decode(): Promise<string> {
-    return new Promise(async (main_resolve, main_reject) => {
+  async universal_decode(metadataOf?: string): Promise<string> {
+    return this.metadataState.watch(!metadataOf, async (main_resolve, main_reject) => {
+      const source = metadataOf || this.src;
+      const running: { abandoned: boolean, handler?: any } = { abandoned: false };
+      if (!metadataOf) {
+        this.stopSession();
+        this.running = running;
+      }
       let mime = "";
       let head_url: URL = null;
       try {
-        head_url = new URL(this.src);
+        head_url = new URL(source);
       } catch { /* src relatif : pas de HEAD, la session le résoudra */ }
       try {
         if (head_url && head_url.protocol === 'blob:') {
           // We can't fetch head of a blob
-          const response = await fetch(this.src);
+          const response = await fetch(source);
           mime = response.headers.get("Content-Type");
         } else if (head_url && (head_url.protocol === 'http:' || head_url.protocol === 'https:')) {
-          const response = await fetch(this.src, { method: 'HEAD' });
+          const response = await fetch(source, { method: 'HEAD' });
           mime = response.headers.get("Content-Type");
         }
       } catch {
@@ -199,23 +221,23 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
          * remplacé au chargement du solveur suivant : les rappels de la requête
          * restée en vol lèvent alors `_get_fetcher is not a function`). Échouer
          * tout de suite, et le dire. */
-        console.log("failed to fetch head of the content " + this.src);
+        console.log("failed to fetch head of the content " + source);
         if (head_url && (head_url.protocol === 'http:' || head_url.protocol === 'https:')) {
-          main_reject(new Error("cannot fetch " + this.src + " (missing, blocked by CORS, or network error)"));
+          main_reject(new Error("cannot fetch " + source + " (missing, blocked by CORS, or network error)"));
           return;
         }
       }
 
 
 
-      let src = this.src;
+      let src = source;
       let js = null;
       let wasmBinaryFile = null;
       let dynamicLibraries: string[] = [];
 
-      if ((this.src && this.src.endsWith(".bvr")) || mime == "application/x-bevara") {
+      if ((source && source.endsWith(".bvr")) || mime == "application/x-bevara") {
         const jszip = new JSZip();
-        const fetched_bvr = await fetch(this.src);
+        const fetched_bvr = await fetch(source);
 
         if (!fetched_bvr.ok) {
           main_reject();
@@ -265,8 +287,9 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
         dynamicLibraries = dynamicLibraries.concat(all_using);
       }
 
-      const message = {
+      const message: any = {
         event: "init",
+        metadata: true,
         self: this,
         module: {
           dynamicLibraries: dynamicLibraries,
@@ -316,7 +339,17 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
         height: this.getAttribute("height")
       };
 
+      if (metadataOf) {
+        /* for readMetadata(): the session to run, or none */
+        main_resolve((js ? { js: js, message: message } : null) as any);
+        return;
+      }
+
+      if (running.abandoned) return;
+      message.running = running;
+
       if (!js) {
+        this.metadataState.noSolver();
         console.log("Warning! no accessor is used on the universal, using a usual tag instead...");
         main_reject(this.src);
         return;
@@ -337,8 +370,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
     return "data-url";
   }
 
-  connectedCallback() {
-    this.setAttribute("id", "canvas");
+  private sourceURL(): string {
     const data_url = this.getAttribute(this.sourceAttribute());
     // The compositor resolves the source inside GPAC's own virtual filesystem,
     // where a relative path has nothing to resolve against, so it has to be made
@@ -348,11 +380,17 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
     // that already carries a scheme untouched, blob: and data: included, which a
     // bare "://" test rejected.
     try{
-      this.src = new URL(data_url, window.location.href).href;
+      return new URL(data_url, window.location.href).href;
     }catch(e){
-      this.src = data_url;
+      return data_url;
     }
+  }
 
+  connectedCallback() {
+    this.setAttribute("id", "canvas");
+    this.src = this.sourceURL();
+
+    this.metadataState.begin(this.src);
     this._decodingPromise = this.nativeOrUniversal();
   }
 
@@ -370,6 +408,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
     if (preferNative(this) && !this.hasAttribute("interactive") && !this.hasAttribute("vr")
       && await this.drawNatively()) {
       this.native = true;
+      this.metadataState.shownByBrowser();
       this.dispatchEvent(new CustomEvent('native'));
       return this.src;
     }
@@ -433,7 +472,29 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
     return false;
   }
 
+  /* The session this element runs, which nothing else ends: an interactive one
+   * goes on after the last picture, and keeps the page busy. "abandoned" stops
+   * it wherever it is, the solver still loading included. */
+  private running: { abandoned: boolean, handler?: any } = null;
+
+  private stopSession() {
+    const running = this.running;
+    this.running = null;
+    if (!running) return;
+    running.abandoned = true;
+    if (!running.handler) return;
+    this._messageHandlerNoWorker = null;
+    /* not from here: the element may be removed by a function that the session
+     * itself called */
+    setTimeout(() => {
+      Promise.resolve(running.handler({ data: { event: "destroy" } }))
+        .catch(e => console.log("the session of a removed canvas did not end well: " + (e && e.message || e)));
+    });
+  }
+
   disconnectedCallback() {
+    this.metadataState.removed();
+    this.stopSession();
     if (this.nativeVideo) {
       cancelAnimationFrame(this.nativeFrame);
       this.nativeVideo.pause();
