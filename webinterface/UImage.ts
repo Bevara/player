@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeImage, sourceForSolver } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeImage, sourceForSolver, bvrSource, loaderReadsSource } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -284,7 +284,7 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
           return null;
         };
 
-        src = (await getURLData(json_meta.source) as string);
+        src = bvrSource(await getURLData(json_meta.source) as string, json_meta.source);
         js = await getURLData(json_meta.core + ".js");
         wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
         dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
@@ -321,8 +321,10 @@ class UniversalImage extends HTMLImageElement implements UniversalFn {
         dst: "out." + this.out,
         /* preload-source : source chargee en memoire avant la session, comme
          * pour la video ; sans cela httpin la telecharge pendant la session et
-         * le temps de reseau se retrouve dans la mesure de decodage */
-        preload: this.getAttribute("preload-source") == "",
+         * le temps de reseau se retrouve dans la mesure de decodage.
+         * Always for a source httpin cannot read: a blob: URL, which is what
+         * a .bvr container gives (see loaderReadsSource). */
+        preload: this.getAttribute("preload-source") == "" || loaderReadsSource(src),
         useWebcodec: false,
         bench: this.benchmode,
         showStats: this.getAttribute("stats"),

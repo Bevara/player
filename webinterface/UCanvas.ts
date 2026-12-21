@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, nativeImage, nativeMedia, sourceForSolver } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, nativeImage, nativeMedia, sourceForSolver, bvrSource, loaderReadsSource } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -242,7 +242,7 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
           return null;
         };
 
-        src = (await getURLData(json_meta.source) as string);
+        src = bvrSource(await getURLData(json_meta.source) as string, json_meta.source);
         js = await getURLData(json_meta.core + ".js");
         wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
         dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
@@ -276,11 +276,13 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
 
         },
         wasmBinaryFile: wasmBinaryFile,
-        // this.src, not the raw attribute: the compositor resolves the source
+        // src, not the raw attribute: the compositor resolves the source
         // inside GPAC's own virtual filesystem, so it needs the absolute form
-        // computed in connectedCallback. The compositor takes the URL as
+        // computed in connectedCallback - or, for a .bvr container, the
+        // source taken out of it; this.src would hand GPAC the archive
+        // itself, which no filter reads. The compositor takes the URL as
         // it is; only the plain decode goes through the name fix-up.
-        src: this.getAttribute("interactive") == "" || this.getAttribute("vr") == "" ? this.src : sourceForSolver(this.src),
+        src: this.getAttribute("interactive") == "" || this.getAttribute("vr") == "" ? src : sourceForSolver(src),
         interactive : this.getAttribute("interactive")  == "",
         vr : this.getAttribute("vr")  == "",
         /* use-webcodec        -> encoder and decoder
@@ -301,7 +303,11 @@ class UniversalCanvas extends HTMLCanvasElement implements UniversalFn {
         showReport: this.getAttribute("report"),
         showLogs: this.getAttribute("logs"),
         vbench: this.getAttribute("vbench") == "" ? true : false,
-        preload: this.getAttribute("preload-source") == "",
+        /* Always for a source httpin cannot read: a blob: URL, which is what
+         * a .bvr container gives (see loaderReadsSource). The loader reads
+         * nothing itself in interactive and vr modes: there the compositor
+         * opens the URL, and a blob: URL still finds no filter. */
+        preload: this.getAttribute("preload-source") == "" || loaderReadsSource(src),
         print: this.getAttribute("print"),
         printErr: this.getAttribute("printErr"),
         noCleanupOnExit: this.getAttribute("noCleanupOnExit"),

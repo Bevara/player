@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver, mediaSourceType, bvrSource, loaderReadsSource } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
 
@@ -24,6 +24,13 @@ function webcodecEncodesAac(): Promise<boolean> {
     }
     return wcAacSupport;
 }
+
+/* The type of the output, out.mp4, given to the blob the element plays.
+ * WebKit (Safari on macOS and on iPhone) plays a blob: URL only when its type
+ * names a format it reads: typed application/octet-stream, what loader.js
+ * gives a blob when the message names no mime_type, it fails with
+ * MEDIA_ERR_SRC_NOT_SUPPORTED. Chrome sniffs the bytes and plays both. */
+const outputType = "video/mp4";
 
 class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     using: string;
@@ -175,7 +182,9 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
                 } catch (e) { }
                 const cachedImg = this.cache && await this.cache.match(this.src);
                 if (cachedImg) {
-                    const cachedImgData = await cachedImg.blob();
+                    /* typed again: an entry stored before the output had a
+                     * type reads back as application/octet-stream */
+                    const cachedImgData = new Blob([await cachedImg.blob()], { type: outputType });
                     this.dataURLToSrc(cachedImgData, true);
                     main_resolve(this.src);
                     return;
@@ -240,7 +249,7 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
                     return null;
                 };
 
-                src = (await getURLData(json_meta.source) as string);
+                src = bvrSource(await getURLData(json_meta.source) as string, json_meta.source);
                 js = await getURLData(json_meta.core + ".js");
                 wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
                 dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
@@ -305,10 +314,13 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
                 wasmBinaryFile: wasmBinaryFile,
                 src : sourceForSolver(src),
                 dst: decodeOnly ? null : "out.mp4",
+                mime_type: decodeOnly ? null : outputType,
                 decodeOnly: decodeOnly,
                 /* preload-source : source chargee en memoire avant la session
-                 * (bancs de mesure), voir loader.js */
-                preload: this.getAttribute("preload-source") == "",
+                 * (bancs de mesure), voir loader.js. Always for a source httpin
+                 * cannot read: a blob: URL, which is what a .bvr container
+                 * gives (see loaderReadsSource). */
+                preload: this.getAttribute("preload-source") == "" || loaderReadsSource(src),
                 /* Bare "c=avc" - loader.js already gates the
                  * "wcenc:" prefix behind useWebcodec itself (registers/expects
                  * the wcenc filter only when use-webcodec is set). Hardcoding
@@ -364,12 +376,19 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
                     const audioCodec = this.getAttribute("audio-codecs")
                         || (audioTranscode === "c=aac" ? "mp4a.40.2"
                             : audioTranscode === "c=opus" ? "opus" : null);
-                    const mime = 'video/mp4; codecs="' + videoCodec
+                    let mime = 'video/mp4; codecs="' + videoCodec
                         + (audioCodec ? ',' + audioCodec : '') + '"';
                     if (!audioTranscode) {
                         console.log('Warning! progressive playback has no MSE-compatible audio encoder available - add "libopusenc_1" to "with" (Opus) or the "use-webcodec" attribute (AAC). Falling back to whole-file decode.');
                     }
-                    if (!audioTranscode || !("MediaSource" in window) || !MediaSource.isTypeSupported(mime)) {
+                    const mse = mediaSourceType();
+                    /* Chrome and Firefox take "opus"; WebKit refuses it and
+                     * only takes "Opus", the name of the mp4 sample entry -
+                     * it compares codecs with the case they are written in. */
+                    if (mse && audioCodec === "opus" && !mse.isTypeSupported(mime)) {
+                        mime = mime.replace(',opus"', ',Opus"');
+                    }
+                    if (!audioTranscode || !mse || !mse.isTypeSupported(mime)) {
                         console.log('Warning! progressive playback unavailable for "' + mime + '", falling back to whole-file decode');
                         this.getAttribute("use-worker") == "" ? this.launchWorker(js, message, main_resolve) : launchNoWorker(this, js, message, main_resolve);
                     } else {

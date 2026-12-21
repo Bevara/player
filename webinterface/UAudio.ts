@@ -1,7 +1,20 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver, bvrSource, loaderReadsSource } from "./UniversalFns";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
+
+/* The type given to the output blob, by the extension of the output file.
+ * WebKit (Safari on macOS and on iPhone) plays a blob: URL only when its type
+ * names a format it reads: typed application/octet-stream, what loader.js
+ * gives a blob when the message names no mime_type, it fails with
+ * MEDIA_ERR_SRC_NOT_SUPPORTED. Chrome sniffs the bytes and plays both. Any
+ * other output keeps octet-stream. */
+const outputTypes: { [out: string]: string } = {
+    wav: "audio/wav",
+    mp4: "audio/mp4",
+    m4a: "audio/mp4",
+    mp3: "audio/mpeg"
+};
 
 class UniversalAudio extends HTMLAudioElement implements UniversalFn {
     using: string;
@@ -149,7 +162,10 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
                 } catch (e) { }
                 const cachedImg = this.cache && await this.cache.match(this.src);
                 if (cachedImg) {
-                    const cachedImgData = await cachedImg.blob();
+                    /* typed again: an entry stored before the output had a
+                     * type reads back as application/octet-stream */
+                    const type = outputTypes[this.out];
+                    const cachedImgData = type ? new Blob([await cachedImg.blob()], { type: type }) : await cachedImg.blob();
                     this.dataURLToSrc(cachedImgData, true);
                     main_resolve(this.src);
                     return;
@@ -223,7 +239,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
                     return null;
                 };
 
-                src = (await getURLData(json_meta.source) as string);
+                src = bvrSource(await getURLData(json_meta.source) as string, json_meta.source);
                 js = await getURLData(json_meta.core + ".js");
                 wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
                 dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
@@ -275,8 +291,10 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
                 dst: "out." + this.out,
                 /* preload-source : source chargee en memoire avant la session, comme
                  * pour la video ; sans cela httpin la telecharge pendant la session et
-                 * le temps de reseau se retrouve dans la mesure de decodage */
-                preload: this.getAttribute("preload-source") == "",
+                 * le temps de reseau se retrouve dans la mesure de decodage.
+                 * Always for a source httpin cannot read: a blob: URL, which is what
+                 * a .bvr container gives (see loaderReadsSource). */
+                preload: this.getAttribute("preload-source") == "" || loaderReadsSource(src),
                 transcode: audioTranscode ? [audioTranscode] : null,
                 useWebcodec: useWebcodec,
                 showStats: this.getAttribute("stats"),
@@ -286,7 +304,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
                 print: this.getAttribute("print"),
                 printErr: this.getAttribute("printErr"),
                 noCleanupOnExit: this.getAttribute("noCleanupOnExit"),
-                mime_type : this.out == "wav" ? "audio/wav": null
+                mime_type : outputTypes[this.out] || null
             };
 
             if (!js) {

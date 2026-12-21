@@ -187,23 +187,43 @@ function sendMessageNoWorker(self, message) {
     }
 }
 
-/* Sets up progressive (streaming) playback via Media Source Extensions: the
- * caller (UVideo.ts/UAudio.ts) attaches a MediaSource to the element up
- * front instead of waiting for the whole transcode to finish and reading
- * back one final blob. loader.js's fragmented-mp4mx output (dst:
- * "out.mp4:store=sfrag:cdur=...") is polled from the Emscripten virtual FS
- * as it grows (see the onProgress/onProgressDone hooks wired in
- * launchProgressive below) and each new byte range is fed to the
- * SourceBuffer as soon as it's available, so playback can start well
- * before transcoding completes.
+/* The Media Source Extensions constructor of this browser, or null. Safari on
+ * iPhone has no MediaSource, only ManagedMediaSource: the same interface,
+ * plus events that say when the browser wants data and the right to evict
+ * buffered data. Where both exist (Safari on macOS and iPad), MediaSource is
+ * the one used. */
+function mediaSourceType(): any {
+    const w = window as any;
+    if ("MediaSource" in w) return w.MediaSource;
+    if ("ManagedMediaSource" in w) return w.ManagedMediaSource;
+    return null;
+}
+
+/* Sets up progressive (streaming) playback via Media Source Extensions, for
+ * UVideo.ts: the element is given a MediaSource up front instead of waiting
+ * for the whole transcode to finish and reading back one final blob. In
+ * progressive mode solver/loader.js has GPAC's dasher write the output to
+ * the Emscripten virtual FS as an initialisation segment followed by
+ * numbered media segments (dst "dash/live.mpd:profile=live"), all tracks in
+ * one representation, hence one SourceBuffer. loader.js hands each segment
+ * over once it is complete, through the onProgress/onProgressDone hooks
+ * wired in launchProgressive below, and it is appended as it comes, so
+ * playback can start well before transcoding completes.
  *
  * mimeCodecs must be a full MSE mime string, e.g.
- * 'video/mp4; codecs="avc1.640028"' or 'audio/mp4; codecs="mp4a.40.2"' -
- * MSE requires the caller to know the codec ahead of time, same as any
- * other manual MSE integration; this repo's transcode targets are fixed
- * (see UVideo.ts/UAudio.ts) so a matching default is provided there. */
+ * 'video/mp4; codecs="avc1.640028,opus"' - MSE requires the caller to know
+ * the codecs ahead of time; UVideo.ts builds it from its fixed transcode
+ * targets. */
 function setupProgressive(self, mimeCodecs, onFail?: (reason: string) => void) {
-    const mediaSource = new MediaSource();
+    const MSE = mediaSourceType();
+    const managed = MSE === (window as any).ManagedMediaSource;
+    const mediaSource = new MSE();
+    /* WebKit opens a ManagedMediaSource only for an element that has remote
+     * playback disabled or offers an AirPlay alternative source - otherwise
+     * sourceopen never fires, and no error says why. A stream made in the
+     * page has no alternative to offer. Set before src, which starts the
+     * load. */
+    if (managed) self.disableRemotePlayback = true;
     const mseUrl = URL.createObjectURL(mediaSource);
     self.src = mseUrl;
 
@@ -214,6 +234,12 @@ function setupProgressive(self, mimeCodecs, onFail?: (reason: string) => void) {
     let pushed = 0;
     let detached = false;
     let retryTimer = null;
+    /* A ManagedMediaSource fires endstreaming once it holds enough ahead of
+     * the playhead, and startstreaming when it runs low. In between, new
+     * segments wait in the queue: appended anyway, they would only add to
+     * what the browser may evict under memory pressure, and a segment is
+     * handed over only once - nothing could append it again. */
+    let held = false;
 
     /* Anything that leaves the stream unplayable is reported once, to the
      * caller's onFail - which falls back to a whole-file decode. Before
@@ -226,7 +252,7 @@ function setupProgressive(self, mimeCodecs, onFail?: (reason: string) => void) {
     }
 
     function pump() {
-        if (detached || !sourceBuffer || sourceBuffer.updating || !queue.length) return;
+        if (detached || held || !sourceBuffer || sourceBuffer.updating || !queue.length) return;
         const chunk = queue.shift();
         try {
             sourceBuffer.appendBuffer(chunk);
@@ -259,6 +285,11 @@ function setupProgressive(self, mimeCodecs, onFail?: (reason: string) => void) {
     }
     self.addEventListener('error', onElementError);
 
+    if (managed) {
+        mediaSource.addEventListener('endstreaming', () => { held = true; });
+        mediaSource.addEventListener('startstreaming', () => { held = false; pump(); });
+    }
+
     mediaSource.addEventListener('sourceopen', () => {
         if (detached || sourceBuffer) return;
         try {
@@ -273,6 +304,18 @@ function setupProgressive(self, mimeCodecs, onFail?: (reason: string) => void) {
             maybeEnd();
         });
         sourceBuffer.addEventListener('error', () => fail('the SourceBuffer rejected a segment'));
+        /* What the browser evicts behind the playhead is no loss. Ahead of
+         * it, playback would stop at the hole, and only a whole-file decode
+         * can fill it. */
+        if (managed) sourceBuffer.addEventListener('bufferedchange', (e) => {
+            const removed = e.removedRanges;
+            for (let i = 0; removed && i < removed.length; i++) {
+                if (removed.end(i) > self.currentTime) {
+                    fail('the browser evicted ' + removed.start(i).toFixed(2) + '-' + removed.end(i).toFixed(2) + ' s, not played yet');
+                    return;
+                }
+            }
+        });
         pump();
     });
 
@@ -365,5 +408,41 @@ function sourceForSolver(src: string): string {
     return src + "#/" + name.replace(/[^A-Za-z0-9._-]/g, "_");
 }
 
+/* The URL of the source taken out of a .bvr container, as the solver must
+ * receive it. Each file of the archive reaches the solver as a blob: URL,
+ * "blob:https://site/<uuid>", which has no path to name the file after: the
+ * loader writes the source to the solver's file system under the URL's last
+ * segment, the UUID, and GPAC sees a file without extension. A filter that
+ * recognises its input by its extension alone - most whole-file decoders do -
+ * then takes nothing, and the session ends with "Filters not connected".
+ *
+ * The fragment carries the archive's own file name: fetch() never sends a
+ * fragment, so the blob is read as before, and the loaders name the source
+ * after what follows its last '/'. Only the minimal solver 1.0.2 drops the
+ * fragment: with it, the source keeps the UUID, and only a format GPAC
+ * recognises from its first bytes is decoded. */
+function bvrSource(url: string, name: string): string {
+    const base = String(name || "").split("/").pop().replace(/[^A-Za-z0-9._-]/g, "_");
+    return url && base ? url + "#/" + base : url;
+}
+
+/* Whether the loader must read the source itself before the session starts,
+ * rather than hand its URL to GPAC. GPAC reads a URL through httpin, which
+ * takes http: and https: only: a blob: URL - every source taken out of a .bvr
+ * container - ends the session with 'Failed to load filter for "blob:...":
+ * Feature Not Supported', and so does a data: URL. fetch() reads both. The
+ * minimal solver's loader always reads the source itself; the full solver's
+ * does when the message asks for "preload". */
+function loaderReadsSource(src: string): boolean {
+    let protocol = "";
+    try {
+        protocol = new URL(src, document.baseURI).protocol;
+    } catch (e) {
+        return false;
+    }
+    return protocol === "blob:" || protocol === "data:";
+}
+
 export {addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, isConsoleRelay, UniversalFn,
-    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia, sourceForSolver};
+    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia, sourceForSolver, mediaSourceType,
+    bvrSource, loaderReadsSource};
