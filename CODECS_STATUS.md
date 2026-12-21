@@ -423,6 +423,14 @@ laisse la session essayer un autre décodeur, et gardent leurs threads éteints.
 Leurs tests demandent `out=yuv` à la balise image : la sortie est l'image
 décodée elle-même, comparée par hachage, et non un réencodage.
 
+Le chemin `<video>` perdait les **deux premières images** de tout fichier
+à images B dont l'edit list compense le décalage de composition (ce qu'écrit
+ffmpeg) : `libx264` recopiait le retard négatif de la source, et `mp4mx`
+l'appliquait une seconde fois après avoir ramené le premier DTS à 0. Le défaut
+était dans la chaîne et non dans les décodeurs ; il est corrigé dans
+`libx264` 1.0.11, qui applique lui-même le retard à ses horodatages (50 images
+sur 50, son et image à 0 sur un fichier avec AAC, 95 tests vidéo verts).
+
 **SILK**, **iSAC** et **FFV1** étaient les trois dernières entrées du §2, et
 chacune a demandé une réponse différente de celle que ce document annonçait.
 
