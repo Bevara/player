@@ -432,6 +432,30 @@ function sourceForSolver(src: string): string {
     return src + "#/" + name.replace(/[^A-Za-z0-9._-]/g, "_");
 }
 
+/* The source as the solver must receive it when it has the extension of the
+ * output: a .wav decoded to wav.
+ *
+ * GPAC links a source straight to the output when both have the same
+ * extension, and no decoder is asked. The full solver, which reads through
+ * httpin, then copies the file: harmless for linear PCM, but a WAVE file that
+ * holds G.711 comes out still companded. The minimal solver reads a local file,
+ * for which GPAC refuses the copy and wants its reframer filter, which that
+ * solver does not have: the session ends with "No filter chain found".
+ *
+ * As in sourceForSolver, the fragment names the source, here with the other
+ * extension of WAVE files: GPAC then goes by the first bytes, and takes the
+ * filter that reads them (rfpcm). A fragment that is not such a name is left
+ * alone. The minimal solver 1.0.2 drops the fragment, and still fails. */
+function sourceUnlikeOutput(src: string, out: string): string {
+    if (!src || out !== "wav") return src;
+    const hash = src.indexOf("#");
+    if (hash >= 0 && src.charAt(hash + 1) !== "/") return src;
+    const path = hash >= 0 ? src.slice(hash + 1) : src.split("?")[0];
+    const name = path.split("/").pop();
+    if (!/\.wav$/i.test(name)) return src;
+    return (hash >= 0 ? src.slice(0, hash) : src) + "#/" + name.replace(/\.wav$/i, ".wave");
+}
+
 /* The URL of the source taken out of a .bvr container, as the solver must
  * receive it. Each file of the archive reaches the solver as a blob: URL,
  * "blob:https://site/<uuid>", which has no path to name the file after: the
@@ -468,5 +492,5 @@ function loaderReadsSource(src: string): boolean {
 }
 
 export {addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, setupProgressive, launchProgressive, isConsoleRelay, UniversalFn,
-    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia, sourceForSolver, mediaSourceType,
+    registryAccessors, accessorDirectories, createWorker, preferNative, nativeImage, nativeMedia, sourceForSolver, sourceUnlikeOutput, mediaSourceType,
     bvrSource, loaderReadsSource};

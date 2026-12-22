@@ -257,8 +257,8 @@ par une autre porte que celle qu'on avait essayée d'abord. Aucun de ces codecs
 n'a de conteneur propre, et un flux nu ne dit pas lequel de la famille on tient :
 G.723 à 24 kbit/s empaquette 3 bits par échantillon, G.721 4, G.723 à 40 kbit/s
 5, et rien dans les octets ne les distingue. La première tentative passait par le
-WAV — indicatifs de format 6 et 7 — via `rfpcm` ; ce chemin reste bloqué (voir
-plus bas). Le format **`.au` de Sun**, celui qui accompagnait ce code et dans
+WAV — indicatifs de format 6 et 7 — via `rfpcm` ; ce chemin ne marche que depuis
+le 22 décembre 2026 (voir plus bas). Le format **`.au` de Sun**, celui qui accompagnait ce code et dans
 lequel arrive le matériel de référence, le dit en un mot d'en-tête. Le filtre lit
 donc le conteneur au lieu de deviner, et couvre les cinq encodages d'un coup :
 
@@ -1116,20 +1116,22 @@ profil HQ**, faute de flux de conformité pour le vérifier, et **G.727**, faute
 de toute implémentation libre ; les codecs reclassés en décembre 2026 sont venus
 l'allonger.
 
-**Le chemin WAV de `rfpcm` reste cassé**, et c'est ce qui a fait passer G.711
-par le `.au`. L'état exact, après diagnostic :
+**Le chemin WAV de `rfpcm`** a longtemps été noté ici comme cassé, et c'est ce
+qui avait fait passer G.711 par le `.au`. Le filtre n'y était pour rien (établi
+et corrigé le 22 décembre 2026) : l'échec n'apparaît que de `.wav` vers `.wav`,
+la sortie par défaut de la balise audio. GPAC relie alors la source à la sortie
+par leur extension commune, sans demander de décodeur :
 
-- `rfpcm` **fonctionne** sur son premier faisceau de caps : un fichier dont
-  l'extension est un nom court de format audio (`pcm`, `pc8`, `s24`…) se décode
-  normalement. Le filtre est donc bien enregistré.
-- il ne se connecte **jamais** au second faisceau, celui du WAV — ni sur un WAV
-  G.711, ni sur un WAV PCM linéaire ordinaire. L'erreur est
-  `No filter chain found for PID … in filter fin to any loaded filters`.
+- le solveur complet, qui lit par `httpin`, recopie le fichier tel quel : sans
+  effet pour du PCM, mais un WAV en G.711 ressortait encore compressé ;
+- le solveur minimal lit un fichier local, pour lequel GPAC refuse la copie et
+  réclame son filtre `reframer`, absent de ce solveur : `No filter chain found`.
 
-Deux hypothèses ont été testées et écartées. La mutation de caps que fait
-`rfpcm_register` (`PCMReframeCaps[1].val.value.string =
-gf_audio_fmt_all_shortnames()`) est correcte — instrumentée, elle produit bien
-`pc8|pcm|pcmb|s24|…`. Et donner au faisceau WAV ses propres caps de sortie, sur
-le modèle du second faisceau de `reframe_flac.c`, ne change rien. C'est un
-défaut du filtre amont, non résolu, et il bloquerait aussi G.726 et G.722 par
-cette voie ; tous deux sont passés par le flux brut (`.g726`, `.g722`).
+La balise audio présente désormais la source sous le nom `.wave` quand `rfpcm`
+est chargé (`sourceUnlikeOutput`, `webinterface/UniversalFns.ts`). `rfpcm` lit
+en plus la loi A et la loi µ (à décoder par `libg711`), y compris sous l'en-tête
+étendu, où le flottant était pris pour de l'entier, et s'arrête à la fin des
+échantillons au lieu de jouer les blocs de texte qui les suivent. Échantillons
+identiques à ceux de ffmpeg en 8, 16 et 24 bits, en flottant 5.1 et en G.711.
+Deux limites : un WAV 8 bits ne sort pas du solveur minimal, et le solveur
+minimal 1.0.2 ignore le nom donné par la balise.

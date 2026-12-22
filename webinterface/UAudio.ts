@@ -1,5 +1,5 @@
 import JSZip = require("jszip");
-import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver, bvrSource, loaderReadsSource } from "./UniversalFns";
+import { addScriptDirectoryAndExtIfNeeded, launchNoWorker, sendMessageNoWorker, UniversalFn, isConsoleRelay, accessorDirectories, preferNative, createWorker, nativeMedia, sourceForSolver, sourceUnlikeOutput, bvrSource, loaderReadsSource } from "./UniversalFns";
 import { MetadataState, readMetadata, isMetadataMessage, Metadata, MetadataOptions } from "./Metadata";
 const version = require("../version.js").version;
 import '@ungap/custom-elements';
@@ -232,6 +232,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
             let js = null;
             let wasmBinaryFile = null;
             let dynamicLibraries: string[] = [];
+            let bvrDecoders: string[] = [];
 
             if ((source && source.endsWith(".bvr")) || mime == "application/x-bevara") {
                 const jszip = new JSZip();
@@ -265,6 +266,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
                 src = bvrSource(await getURLData(json_meta.source) as string, json_meta.source);
                 js = await getURLData(json_meta.core + ".js");
                 wasmBinaryFile = await getURLData(json_meta.core + ".wasm");
+                bvrDecoders = json_meta.decoders;
                 dynamicLibraries = (await getURLData(json_meta.decoders.map(x => x + ".wasm")) as string[]);
             }
             const scriptDirectory = accessorDirectories(this);
@@ -287,6 +289,7 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
 
             const useWebcodec = this.getAttribute("use-webcodec") == "";
             const withAttr = this.getAttribute("with") || "";
+            const readsWave = withAttr.indexOf("rfpcm") !== -1 || bvrDecoders.some(x => x.indexOf("rfpcm") === 0);
             const hasOpusEncoder = withAttr.indexOf("libopusenc") !== -1;
             const hasAacEncoder = withAttr.indexOf("libfaac") !== -1;
             // the module is libmp3lame_1; liblame is the name of its repository
@@ -311,7 +314,9 @@ class UniversalAudio extends HTMLAudioElement implements UniversalFn {
 
                 },
                 wasmBinaryFile: wasmBinaryFile,
-                src: sourceForSolver(src),
+                /* rfpcm reads WAVE files, and tells them by their first bytes;
+                 * without it a .wav keeps its name, and the full solver copies it */
+                src: readsWave ? sourceUnlikeOutput(sourceForSolver(src), this.out) : sourceForSolver(src),
                 dst: "out." + this.out,
                 /* preload-source : source chargee en memoire avant la session, comme
                  * pour la video ; sans cela httpin la telecharge pendant la session et
