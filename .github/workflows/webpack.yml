@@ -22,7 +22,14 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
 
+    # webpack.config.js is not in the repository: CMake writes it from this
+    # template. Doing it here avoids the filters and emsdk that CMake needs.
+    - name: Configure
+      run: sed "s|@CMAKE_BINARY_DIR@|$GITHUB_WORKSPACE/build|g" templates/template.webpack.config.js > webpack.config.js
+
     - name: Build
+      env:
+        PUPPETEER_SKIP_DOWNLOAD: "true" # the browser is only for the tests
       run: |
         npm install
-        npx webpack
+        npm run build:prod
