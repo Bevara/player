@@ -20,11 +20,12 @@ stay readable.
 
 ## What is on the list today
 
-One karma test, failing only on the agent:
+Five karma tests, failing only on the agent:
 
 | test | state |
 |---|---|
 | `#libheif` | a 60 s timeout with a `TypeError` in `reportUndefinedSymbols` - the crash an accessor causes when it wants a symbol the solver does not export, and the function meant to name that symbol fails on it. Not yet diagnosed. |
+| `#liblame` (four) | the agent's Chromium removes the MP3 encoder delay twice, so `decodeAudioData` returns 1105 samples too few. The encoded file is not at fault: the same tests pass in Chrome on a laptop. |
 
 Three others were here until build #143 and are the reason this mechanism
 earned its keep: `#libutvideo`, `#mjpeg` and `#libvpx`. On the agent the

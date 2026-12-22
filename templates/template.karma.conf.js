@@ -13,6 +13,9 @@ module.exports = function (config) {
     files: [{ pattern: '@CMAKE_BINARY_DIR@/dist/universal-tags_'+version+'.js', watched: false, included: true },
     { pattern: '@CMAKE_BINARY_DIR@/dist/*.wasm', watched: false, included: false, served: true, nocache: false },
     { pattern: '@CMAKE_BINARY_DIR@/dist/*.js', watched: false, included: false, served: true, nocache: false },
+      /* first: it defines SOLVER and SOLVER_MINIMAL, which some files read
+       * while they load, and the pattern below goes in alphabetical order */
+      'test-player/test.js',
       'test-player/**/*.js'],
     reporters: ['progress', 'junit'],
     port: 9876,  // karma web server port
