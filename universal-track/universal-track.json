@@ -1,0 +1,15 @@
+{
+    "name": "universal-track",
+    "version": "1.0.0",
+    "kind": "tags",
+    "description": "The universal <track> element: subtitles that browsers do not read, shown over a <video>",
+    "help": "Customised built-in element (is=\"universal-track_1\"), inside a video: its src names subtitles in SubRip, TTML, EBU STL, SCC, SubStation Alpha or digital cinema XML, or an MP4 film with a text track. It loads the solver named by using=\"…\" and the accessors named by with=\"…\" (subtitles_1, and isobmff_1 for a film), and gives the browser the WebVTT file that they make.",
+    "tags": ["universal-track_1.js"],
+    "main": "../build/dist",
+    "scripts": { "build": "cd .. && npm run build" },
+    "patents": {
+        "status": "royalty-free",
+        "note": "a custom HTML element",
+        "checked": "2026-12-26"
+    }
+}

@@ -24,3 +24,5 @@ import {UniversalCanvas} from "./UCanvas";
 if (!customElements.get('universal-canvas_'+version)) {
     customElements.define('universal-canvas_'+version, UniversalCanvas, {extends: 'canvas' });
 }
+
+import "./UTrack";

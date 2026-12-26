@@ -149,6 +149,41 @@ const config_video = {
   mode: 'production'
 };
 
+const config_track = {
+  entry: './webinterface/UTrack.ts',
+  output: {
+    filename: 'universal-track_'+version+'.js',
+    path: path.resolve("@CMAKE_BINARY_DIR@", 'dist'),
+  },
+  module: {
+    rules: [
+      {
+        test: /\.(ts|tsx)$/i,
+        loader: "ts-loader",
+        exclude: ["/node_modules/", "/third_parties"],
+      }
+    ],
+  },
+  resolve: {
+    extensions: ['.tsx', '.ts', '.js'],
+    fallback: {
+      "fs": false,
+      "path": false,
+      "os": false,
+      "zlib": false,
+      "stream": false,
+      "crypto": false,
+      "http": false,
+      "https": false,
+      "net": false,
+      "tls": false,
+      "utf-8-validate": false,
+      "bufferutil": false
+    }
+  },
+  mode: 'production'
+};
+
 const config_canvas = {
   entry: './webinterface/UCanvas.ts',
   output: {
@@ -210,10 +245,10 @@ module.exports = () => {
   // Keep the licence notices of the bundled code (JSZip, pako...) inside each
   // script: a tag script is copied alone next to a page (bevara update-page),
   // without the .LICENSE.txt webpack would otherwise write beside it.
-  for (const c of [config, config_img, config_audio, config_video, config_canvas]) {
+  for (const c of [config, config_img, config_audio, config_video, config_track, config_canvas]) {
     c.optimization = { ...c.optimization, minimizer: [new MinimizerPlugin({ extractComments: false })] };
   }
 
-  return [config, config_img, config_audio, config_video, config_canvas];
+  return [config, config_img, config_audio, config_video, config_track, config_canvas];
 };
 
