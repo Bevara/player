@@ -496,12 +496,18 @@ class UniversalVideo extends HTMLVideoElement implements UniversalFn {
     /* registry="..." without "force": the browser is given the first try, and
      * the solver and filters are only fetched from the registry if it fails. */
     private async nativeOrUniversal(): Promise<string> {
-        if (preferNative(this) && await nativeMedia(this)) {
-            this.native = true;
-            this.metadataState.shownByBrowser();
-            this.dispatchEvent(new CustomEvent('native'));
-            this.dispatchEvent(new CustomEvent('ready', { detail: { cached: false, native: true } }));
-            return this.src;
+        if (preferNative(this)) {
+            if (await nativeMedia(this)) {
+                this.native = true;
+                this.metadataState.shownByBrowser();
+                this.dispatchEvent(new CustomEvent('native'));
+                this.dispatchEvent(new CustomEvent('ready', { detail: { cached: false, native: true } }));
+                return this.src;
+            }
+            /* A source of which the browser only reads the sound would be
+             * heard, with autoplay, while it is decoded. The decoded output
+             * starts on its own: loading another source lifts the pause. */
+            this.pause();
         }
         return this.universal_decode();
     }

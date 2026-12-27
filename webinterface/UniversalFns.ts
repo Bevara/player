@@ -1,5 +1,6 @@
 import urlExist from 'url-exist';
 import type { Metadata, MetadataOptions } from './Metadata';
+import { hasVideoTrack } from './VideoTrack';
 
 async function test_url(directories, url){
     const filter_directories = directories.filter(x => x !="");
@@ -91,8 +92,20 @@ async function nativeImage(img: HTMLImageElement): Promise<boolean> {
  * it does once it has read its metadata, it does not once the element reports
  * an error (MEDIA_ERR_SRC_NOT_SUPPORTED for a format it does not know). With
  * preload="none" the browser would never look at the source, so the metadata
- * is asked for - the first bytes only, not the whole file. */
-function nativeMedia(el: HTMLMediaElement): Promise<boolean> {
+ * is asked for - the first bytes only, not the whole file.
+ *
+ * Metadata are not enough for a <video>: a browser that reads the sound of a
+ * file and not its video gives them too, and plays the sound with no picture.
+ * No picture size is no proof either, since a <video> may play a file that only
+ * holds sound. The file is then asked whether it has a video track: the browser
+ * keeps it when there is none, and when the file does not tell. */
+async function nativeMedia(el: HTMLMediaElement): Promise<boolean> {
+    if (!await readsMetadata(el)) return false;
+    if (!(el instanceof HTMLVideoElement) || el.videoWidth) return true;
+    return !await hasVideoTrack(el.currentSrc || el.src);
+}
+
+function readsMetadata(el: HTMLMediaElement): Promise<boolean> {
     if (!el.getAttribute("src")) return Promise.resolve(false);
     if (el.error) return Promise.resolve(false);
     if (el.readyState >= HTMLMediaElement.HAVE_METADATA) return Promise.resolve(true);
